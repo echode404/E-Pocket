@@ -1,98 +1,69 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// konfirmasi keluar aplikasi
+import { useCallback } from 'react';
+import { Alert, BackHandler } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+export default function Home() {
+
+  const router = useRouter();
+
+      useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        Alert.alert(
+          'Keluar Aplikasi',
+          'Apakah kamu yakin ingin keluar dari E-Pocket?',
+          [
+            { text: 'Batal', style: 'cancel', onPress: () => {} },
+            { 
+              text: 'Keluar', 
+              style: 'destructive', 
+              onPress: () => BackHandler.exitApp() 
+            },
+          ]
+        );
+        return true; 
+      };
+
+      // PERUBAHAN DI SINI: Simpan listener ke dalam variabel
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+
+      // PERUBAHAN DI SINI: Gunakan subscription.remove()
+      return () => subscription.remove();
+    }, [])
   );
-}
 
-export default function HomeScreen() {
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.container}>
+      <Text style={styles.title}>E-Pocket</Text>
+      <Text style={styles.subtitle}>Mau buka yang mana?</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      <TouchableOpacity
+        style={[styles.card, { backgroundColor: '#DBEAFE' }]}
+        onPress={() => router.push('/links')}
+      >
+        <Text style={styles.cardTitle}>🔖 Simpan Link</Text>
+        <Text style={styles.cardDesc}>Kumpulkan link penting dalam koleksi</Text>
+      </TouchableOpacity>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      <TouchableOpacity
+        style={[styles.card, { backgroundColor: '#DCFCE7' }]}
+        onPress={() => Alert.alert('Segera hadir', 'Fitur Stok Bulanan kita buat berikutnya')}
+      >
+        <Text style={styles.cardTitle}>🛒 Stok Bulanan</Text>
+        <Text style={styles.cardDesc}>Pengingat belanja dan riwayat harga</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  container: { flex: 1, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' },
+  title: { fontSize: 32, fontWeight: '700', color: '#1F2937' },
+  subtitle: { fontSize: 16, color: '#6B7280', marginBottom: 28, marginTop: 4 },
+  card: { borderRadius: 20, padding: 24, marginBottom: 16 },
+  cardTitle: { fontSize: 20, fontWeight: '700', color: '#1F2937' },
+  cardDesc: { fontSize: 14, color: '#4B5563', marginTop: 6 },
 });
