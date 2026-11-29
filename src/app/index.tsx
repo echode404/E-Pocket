@@ -1,4 +1,4 @@
-// konfirmasi keluar aplikasi
+// konfirmasi keluar aplikasi!
 import { useCallback } from 'react';
 import { Alert, BackHandler } from 'react-native';
 
