@@ -8,7 +8,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { Collection, Data, Updater } from '../lib/store';
+import { clearUndo, Collection, Data, restoreData, showUndo, subscribeUndo, UndoItem, Updater } from '../lib/store';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -158,36 +158,36 @@ export function CollectionPicker({
   );
 }
 
-export function useUndo(update: Updater) {
-  const [undo, setUndo] = useState<{ message: string; snapshot: Data } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
-  // action = penghapusan; snapshot = data sebelum dihapus
+// Dipanggil seperti sebelumnya: const { run } = useUndo(update);
+export function useUndo(_update?: Updater) {
   const run = (message: string, snapshot: Data, action: () => void) => {
     action();
-    setUndo({ message, snapshot });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setUndo(null), 6000);
+    showUndo(message, snapshot);
+  };
+  return { run, bar: null };
+}
+
+// Bar "URUNGKAN": dipasang SEKALI di _layout.tsx
+export function UndoHost() {
+  const [item, setItem] = useState<UndoItem | null>(null);
+
+  useEffect(() => subscribeUndo(setItem), []);
+
+  if (!item) return null;
+
+  const doUndo = async () => {
+    await restoreData(item.snapshot);
+    clearUndo();
   };
 
-  const doUndo = () => {
-    if (!undo) return;
-    update(() => undo.snapshot);
-    setUndo(null);
-  };
-
-  const bar = undo ? (
+  return (
     <View style={s.undoBar}>
-      <Text style={s.undoText} numberOfLines={1}>{undo.message}</Text>
+      <Text style={s.undoText} numberOfLines={1}>{item.message}</Text>
       <TouchableOpacity onPress={doUndo} style={s.undoBtn}>
         <Text style={s.undoBtnText}>URUNGKAN</Text>
       </TouchableOpacity>
     </View>
-  ) : null;
-
-  return { run, bar };
+  );
 }
 
 const COLORS = ['#F97316', '#EF4444', '#EAB308', '#22C55E', '#06B6D4', '#3B82F6', '#8B5CF6', '#EC4899', '#9CA3AF'];

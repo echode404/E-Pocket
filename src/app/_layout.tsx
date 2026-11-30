@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import LockScreen from '../components/LockScreen';
+import { UndoHost } from '../components/ui';
 
 const LOCK_AFTER_MS = 60 * 1000; // 1 menit
 
@@ -56,6 +57,7 @@ export default function RootLayout() {
     <View style={{ flex: 1 }}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
+      <UndoHost />
       {!unlocked && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]}>
           <LockScreen

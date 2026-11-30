@@ -60,14 +60,21 @@ export function useData() {
   const [data, setData] = useState<Data>({ collections: [DEFAULT_COL], links: [] });
   const ref = useRef(data);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadData().then((d) => {
-        ref.current = d;
-        setData(d);
-      });
-    }, [])
-  );
+  const reload = useCallback(() => {
+    loadData().then((d) => {
+      ref.current = d;
+      setData(d);
+    });
+  }, []);
+
+  useFocusEffect(reload);
+
+  useEffect(() => {
+    restoreListeners.add(reload);
+    return () => {
+      restoreListeners.delete(reload);
+    };
+  }, [reload]);
 
   const update: Updater = async (fn) => {
     const next = fn(ref.current);
@@ -152,3 +159,38 @@ export const removeTagEverywhere = (d: Data, name: string): Data => ({
   tags: (d.tags ?? []).filter((t) => t !== name),
   links: d.links.map((l) => ({ ...l, tags: l.tags.filter((t) => t !== name) })),
 });
+
+// --- Urungkan (undo) global: dipakai lintas layar ---
+export type UndoItem = { message: string; snapshot: Data };
+
+const restoreListeners = new Set<() => void>();
+const undoListeners = new Set<(u: UndoItem | null) => void>();
+let undoItem: UndoItem | null = null;
+let undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+export async function restoreData(d: Data) {
+  await saveData(d);
+  restoreListeners.forEach((fn) => fn());
+}
+
+export function clearUndo() {
+  undoItem = null;
+  if (undoTimer) clearTimeout(undoTimer);
+  undoTimer = null;
+  undoListeners.forEach((fn) => fn(null));
+}
+
+export function showUndo(message: string, snapshot: Data) {
+  undoItem = { message, snapshot };
+  undoListeners.forEach((fn) => fn(undoItem));
+  if (undoTimer) clearTimeout(undoTimer);
+  undoTimer = setTimeout(clearUndo, 6000);
+}
+
+export function subscribeUndo(fn: (u: UndoItem | null) => void) {
+  undoListeners.add(fn);
+  fn(undoItem);
+  return () => {
+    undoListeners.delete(fn);
+  };
+}

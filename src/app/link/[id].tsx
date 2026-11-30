@@ -15,18 +15,22 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TagPicker from '../../components/TagPicker';
-import { Brut, CollectionPicker, IconBtn } from '../../components/ui';
+import { Brut, CollectionForm, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
-import { addTagTo, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
+import { addTagTo, Collection, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
 
 export default function LinkDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data, update } = useData();
+  const { run } = useUndo(update);
   const link = data.links.find((l) => l.id === id);
   const col = data.collections.find((c) => c.id === link?.collectionId);
 
   // --- STATE ---
+
+  const [colFormOpen, setColFormOpen] = useState(false);
+
   const [editTitleMode, setEditTitleMode] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
 
@@ -116,19 +120,27 @@ export default function LinkDetail() {
 };
 
   const remove = () => {
-    if (!link) return;
-    Alert.alert('Hapus link?', link.title, [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: () => {
-          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }));
-          router.back();
-        },
+  if (!link) return;
+  Alert.alert('Hapus link?', link.title, [
+    { text: 'Batal', style: 'cancel' },
+    {
+      text: 'Hapus',
+      style: 'destructive',
+      onPress: () => {
+        run('Link dihapus', data, () =>
+          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }))
+        );
+        router.back();
       },
-    ]);
-  };
+    },
+  ]);
+};
+
+const addCollection = (c: Omit<Collection, 'id'>) =>
+  update((d) => ({
+    ...d,
+    collections: [...d.collections, { ...c, id: Date.now().toString() }],
+  }));
 
   // --- USEEFFECT ---
   useEffect(() => {
@@ -346,8 +358,19 @@ export default function LinkDetail() {
           Alert.alert('Berhasil dipindahkan', 'Link sudah dipindahkan ke koleksi yang dipilih.');
         }}
         onClose={() => setMoveOpen(false)}
-        onAddNew={() => Alert.alert('Info', 'Fitur tambah koleksi baru dari sini akan segera hadir!')}
+        onAddNew={() => {setMoveOpen(false);setTimeout(() => setColFormOpen(true), 250);}}
+
       />
+
+      <CollectionForm
+        visible={colFormOpen}
+        onClose={() => {
+          setColFormOpen(false);
+          setTimeout(() => setMoveOpen(true), 250);
+        }}
+        onSave={addCollection}
+      />
+      
     </SafeAreaView>
   );
 }

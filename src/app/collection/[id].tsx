@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brut, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
-import { addLinkTo, host, LinkItem, SORT_LABELS, sortLinks, SortMode, useData, usePersistedState } from '../../lib/store';
+import { addLinkTo, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -268,7 +268,10 @@ export default function CollectionScreen() {
 
       {/* Modal Menu Titik Tiga */}
       <Sheet visible={menu} onClose={() => setMenu(false)}>
+        
+        {id !== UNSORTED && (
         <MenuRow icon="add" label="Tambah link" onPress={() => later(() => setAddOpen(true))} />
+        )}
         <MenuRow icon="checkbox-outline" label="Pilih link" onPress={() => later(() => setSelecting(true))} />
         <MenuRow icon="share-social-outline" label="Bagikan koleksi" onPress={() => later(shareAll)} />
           <MenuRow
