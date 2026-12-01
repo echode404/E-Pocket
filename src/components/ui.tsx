@@ -357,6 +357,56 @@ export function UndoHost() {
   );
 }
 
+export function ConfirmDialog({
+  visible,
+  title,
+  message,
+  confirmText = 'Hapus',
+  cancelText = 'Batal',
+  onConfirm,
+  onCancel,
+  isDanger = true,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  confirmText?: string;
+  cancelText?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  isDanger?: boolean;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }} onPress={onCancel}>
+        
+        <Pressable style={{ width: '85%', maxWidth: 400 }} onPress={(e) => e.stopPropagation()}>
+          <Brut style={{ padding: 24 }}>
+            {/* Title di tengah */}
+            <Text style={{ fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12, textAlign: 'center' }}>{title}</Text>
+            
+            {/* Message di tengah */}
+            <Text style={{ fontSize: 15, color: '#4B5563', lineHeight: 22, marginBottom: 24, textAlign: 'center' }}>{message}</Text>
+            
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Brut onPress={onCancel} style={{ flex: 1, padding: 14, alignItems: 'center' }}>
+                <Text style={{ fontWeight: '800', fontSize: 15, color: '#111' }}>{cancelText}</Text>
+              </Brut>
+              <Brut 
+                onPress={onConfirm} 
+                bg={isDanger ? '#FF9A9A' : '#FFD166'} 
+                style={{ flex: 1, padding: 14, alignItems: 'center' }}
+              >
+                <Text style={{ fontWeight: '800', fontSize: 15, color: '#111' }}>{confirmText}</Text>
+              </Brut>
+            </View>
+          </Brut>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 const s = StyleSheet.create({
   // Garis hitam hanya di atas dan kedua sisi; bagian bawah rata dengan tepi layar
   sheet: {

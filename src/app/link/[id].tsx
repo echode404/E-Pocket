@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TagPicker from '../../components/TagPicker';
-import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
+import { Brut, CollectionForm, CollectionIcon, CollectionPicker, ConfirmDialog, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
 import { addTagTo, Collection, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
 
@@ -39,13 +39,14 @@ export default function LinkDetail() {
   
   // State untuk melacak kondisi form catatan
   const [noteFocused, setNoteFocused] = useState(false);
-  const [noteChanged, setNoteChanged] = useState(false); 
+  const [noteChanged, setNoteChanged] = useState(false);
   
   const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   
   const noteInputRef = useRef<TextInput>(null);
 
@@ -119,22 +120,10 @@ export default function LinkDetail() {
   }
 };
 
+  // KODE BARU (COPY INI)
   const remove = () => {
-  if (!link) return;
-  Alert.alert('Hapus link?', link.title, [
-    { text: 'Batal', style: 'cancel' },
-    {
-      text: 'Hapus',
-      style: 'destructive',
-      onPress: () => {
-        run('Link dihapus', data, () =>
-          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }))
-        );
-        router.back();
-      },
-    },
-  ]);
-};
+    setDeleteOpen(true);
+  };
 
 const addCollection = (c: Omit<Collection, 'id'>) =>
   update((d) => ({
@@ -374,6 +363,20 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
         onSave={addCollection}
       />
       
+      <ConfirmDialog
+        visible={deleteOpen}
+        title="Hapus link?"
+        message={link.title}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={() => {
+          run('Link dihapus', data, () =>
+            update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }))
+          );
+          setDeleteOpen(false);
+          router.back();
+        }}
+      />
+
     </SafeAreaView>
   );
 }

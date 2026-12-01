@@ -15,8 +15,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../../components/ActionSheet';
-import { Brut, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
-import { addLinkTo, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
+import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
+import { addLinkTo, Collection, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,6 +36,9 @@ export default function CollectionScreen() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [colFormOpen, setColFormOpen] = useState(false);
+  const addCollection = (c: Omit<Collection, 'id'>) =>
+  update((d) => ({ ...d, collections: [...d.collections, { ...c, id: Date.now().toString() }] }));
   
   // State untuk Long Press Link (Gambar 2)
   const [longPressLink, setLongPressLink] = useState<LinkItem | null>(null);
@@ -163,7 +166,7 @@ const linkActions = (l: LinkItem): SheetAction[] => [
             onPress={selectAll} 
             style={styles.pillBtn}
           >
-            <Text style={styles.pillText}>{selected.length === items.length ? 'Batal' : 'Semua'}</Text>
+            <Text style={styles.pillText}>{selected.length === items.length ? 'Reset' : 'Semua'}</Text>
           </TouchableOpacity>
           
           <TouchableOpacity
@@ -361,8 +364,21 @@ const linkActions = (l: LinkItem): SheetAction[] => [
           endSelect();
         }}
         onClose={() => setMoveOpen(false)}
-        onAddNew={() => Alert.alert('Info', 'Fitur tambah koleksi dari sini segera hadir.')}
+        onAddNew={() => {
+          setMoveOpen(false);
+          setTimeout(() => setColFormOpen(true), 250);
+        }}
       />
+      
+      <CollectionForm
+        visible={colFormOpen}
+        onClose={() => {
+          setColFormOpen(false);
+          setTimeout(() => setMoveOpen(true), 250);
+        }}
+        onSave={addCollection}
+      />
+
     </SafeAreaView>
   );
 }
