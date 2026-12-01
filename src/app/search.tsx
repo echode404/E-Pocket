@@ -2,21 +2,38 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useMemo, useState } from 'react';
 import {
-    Alert, Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput,
-    TouchableOpacity, View,
+  Alert, Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput,
+  TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MenuAction, MenuCard, useMenuOpen } from '../components/ContextMenu';
-import { Brut, EditCollectionForm, useUndo } from '../components/ui';
+import ActionSheet, { SheetAction } from '../components/ActionSheet';
+import { Brut, CollectionIcon, EditCollectionForm, useUndo } from '../components/ui';
+import { TAG_COLORS } from '../lib/theme';
 import { Collection, host, LinkItem, UNSORTED, useData } from '../lib/store';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Mode = 'home' | 'collections' | 'links' | 'pinned' | 'tags';
 
-const TAG_COLORS = ['#FF6B6B', '#F2C318', '#06D6A0', '#74C0FC', '#D69CE8', '#FFA94D'];
 const TILTS = [-3, 2, -1.5, 3];
 
 /* ---------- Komponen kecil ---------- */
+
+// Kartu: ketuk = buka, tekan lama = menu dari bawah
+function Card({
+  children, onPress, onLongPress, style,
+}: { children: ReactNode; onPress: () => void; onLongPress?: () => void; style?: object }) {
+  return (
+    <TouchableOpacity
+      style={style}
+      activeOpacity={0.85}
+      delayLongPress={350}
+      onPress={onPress}
+      onLongPress={onLongPress}
+    >
+      {children}
+    </TouchableOpacity>
+  );
+}
 
 function Section({ icon, title }: { icon: IconName; title: string }) {
   return (
@@ -77,7 +94,7 @@ function CollectionCardView({ col, count }: { col: Collection; count: number }) 
       <Brut style={st.colCard}>
         <View style={st.cardTop}>
           <View style={[st.iconBox, { backgroundColor: col.color }]}>
-            <Text style={{ fontSize: 22 }}>{col.icon}</Text>
+            <CollectionIcon icon={col.icon} size={26} />
           </View>
           <Text style={st.count}>{count} simpanan</Text>
         </View>
@@ -91,7 +108,7 @@ function CollectionRow({ col, count }: { col: Collection; count: number }) {
   return (
     <Brut style={st.rowCard}>
       <View style={[st.iconBox, { backgroundColor: col.color }]}>
-        <Text style={{ fontSize: 22 }}>{col.icon}</Text>
+        <CollectionIcon icon={col.icon} size={26} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={st.rowName} numberOfLines={1}>{col.name}</Text>
@@ -143,18 +160,22 @@ export default function SearchScreen() {
   const router = useRouter();
   const { data, update } = useData();
   const { run } = useUndo(update);
-  const menuOpen = useMenuOpen();
 
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<Mode>('home');
   const [tag, setTag] = useState<string | null>(null);
   const [editCol, setEditCol] = useState<Collection | null>(null);
+  const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
   const q = query.trim().toLowerCase();
   const colOf = (id: string) => data.collections.find((c) => c.id === id);
   const countIn = (id: string) => data.links.filter((l) => l.collectionId === id).length;
   const newest = useMemo(() => [...data.links].sort((a, b) => b.createdAt - a.createdAt), [data.links]);
   const pinned = newest.filter((l) => l.isPinned);
+  // Sama seperti beranda: "Belum Diurutkan" hanya tampil kalau ada isinya
+  const visibleCols = data.collections.filter(
+  (c) => c.id !== UNSORTED || data.links.some((l) => l.collectionId === UNSORTED)
+  );
 
   // Hanya tag yang benar-benar terpasang di link
   const tagCounts = useMemo(() => {
@@ -222,39 +243,36 @@ export default function SearchScreen() {
     update((d) => ({ ...d, collections: d.collections.map((x) => (x.id === id ? { ...x, ...c } : x)) }));
   };
 
-  /* --- isi menu tekan lama --- */
-  const linkMenu = (l: LinkItem, compact: boolean) => {
-    const actions: MenuAction[] = [
-      { icon: 'open-outline', label: 'Buka', onPress: () => Linking.openURL(l.url) },
-      { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas sematan' : 'Sematkan', onPress: () => togglePin(l) },
-      { icon: 'share-social-outline', label: 'Bagikan', onPress: () => Share.share({ message: `${l.title}\n${l.url}` }) },
-      { icon: 'trash-outline', label: 'Hapus', danger: true, onPress: () => deleteLink(l) },
-    ];
-    return { actions, preview: <LinkCardView link={l} col={colOf(l.collectionId)} imageH={compact ? 110 : 130} /> };
-  };
+  /* --- isi menu tekan lama (menu dari bawah) --- */
+  const linkActions = (l: LinkItem): SheetAction[] => [
+  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => Linking.openURL(l.url) },
+  { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas Pin' : 'Sematkan', tone: 'pin', onPress: () => togglePin(l) },
+  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => Share.share({ message: `${l.title}\n${l.url}` }) },
+  { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteLink(l) },
+];
 
-  const colMenu = (c: Collection) => {
-    const share: MenuAction = { icon: 'share-social-outline', label: 'Bagikan', onPress: () => shareCol(c) };
-    // Folder "Belum Diurutkan" tidak boleh diedit atau dihapus
-    const actions: MenuAction[] =
-      c.id === UNSORTED
-        ? [share]
-        : [
-            { icon: 'pencil', label: 'Edit', onPress: () => setEditCol(c) },
-            share,
-            { icon: 'trash-outline', label: 'Hapus', danger: true, onPress: () => deleteCol(c) },
-          ];
-    return { actions, preview: <CollectionCardView col={c} count={countIn(c.id)} /> };
-  };
+const colActions = (c: Collection): SheetAction[] => {
+  const share: SheetAction = { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareCol(c) };
+  return c.id === UNSORTED
+    ? [share]
+    : [
+        { icon: 'pencil', label: 'Edit', tone: 'edit', onPress: () => setEditCol(c) },
+        share,
+        { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteCol(c) },
+      ];
+};
 
   /* --- daftar kartu --- */
   const linkGrid = (items: LinkItem[]) => (
     <View style={st.grid}>
       {items.map((l) => (
         <View key={l.id} style={st.cell}>
-          <MenuCard onPress={() => openLink(l.id)} build={() => linkMenu(l, false)}>
+          <Card
+            onPress={() => openLink(l.id)}
+            onLongPress={() => setSheet({ title: l.title, actions: linkActions(l) })}
+          >
             <LinkCardView link={l} col={colOf(l.collectionId)} />
-          </MenuCard>
+          </Card>
         </View>
       ))}
     </View>
@@ -264,9 +282,12 @@ export default function SearchScreen() {
     <View style={st.grid}>
       {items.map((c) => (
         <View key={c.id} style={st.cell}>
-          <MenuCard onPress={() => openCol(c.id)} build={() => colMenu(c)}>
+          <Card
+            onPress={() => openCol(c.id)}
+            onLongPress={() => setSheet({ title: c.name, actions: colActions(c) })}
+          >
             <CollectionCardView col={c} count={countIn(c.id)} />
-          </MenuCard>
+          </Card>
         </View>
       ))}
     </View>
@@ -277,7 +298,7 @@ export default function SearchScreen() {
 
   if (q) {
     // Hasil pencarian: judul link dan nama folder saja
-    const cols = data.collections.filter((c) => c.name.toLowerCase().includes(q));
+    const cols = visibleCols.filter((c) => c.name.toLowerCase().includes(q));
     const links = newest.filter((l) => l.title.toLowerCase().includes(q));
     body =
       cols.length + links.length === 0 ? (
@@ -302,15 +323,10 @@ export default function SearchScreen() {
     // Daftar folder: cukup diketuk, tanpa menu tekan lama
     body = (
       <View>
-        {data.collections.map((c) => (
-          <TouchableOpacity
-            key={c.id}
-            activeOpacity={0.85}
-            style={{ marginBottom: 6 }}
-            onPress={() => openCol(c.id)}
-          >
+        {visibleCols.map((c) => (
+          <Card key={c.id} style={{ marginBottom: 6 }} onPress={() => openCol(c.id)}>
             <CollectionRow col={c} count={countIn(c.id)} />
-          </TouchableOpacity>
+          </Card>
         ))}
       </View>
     );
@@ -374,20 +390,19 @@ export default function SearchScreen() {
             <Section icon="time-outline" title="BARU DISIMPAN" />
             <ScrollView
               horizontal
-              scrollEnabled={!menuOpen}
               showsHorizontalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingRight: 20, gap: 12 }}
             >
               {newest.slice(0, 10).map((l) => (
-                <MenuCard
+                <Card
                   key={l.id}
                   style={{ width: 175 }}
                   onPress={() => openLink(l.id)}
-                  build={() => linkMenu(l, true)}
+                  onLongPress={() => setSheet({ title: l.title, actions: linkActions(l) })}
                 >
                   <LinkCardView link={l} col={colOf(l.collectionId)} imageH={110} />
-                </MenuCard>
+                </Card>
               ))}
             </ScrollView>
           </>
@@ -422,11 +437,7 @@ export default function SearchScreen() {
         </Brut>
       </View>
 
-      <ScrollView
-        scrollEnabled={!menuOpen}
-        contentContainerStyle={{ padding: 20, paddingBottom: 80 }}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
         {/* PUSTAKAMU */}
         <Brut bg="#FFD166" wrap={{ marginBottom: 24 }} style={{ padding: 18 }}>
           <View style={st.statsHead}>
@@ -438,7 +449,7 @@ export default function SearchScreen() {
             )}
           </View>
           <View style={st.statsRow}>
-            <Stat icon="folder-outline" value={data.collections.length} label="Koleksi" active={!q && mode === 'collections'} onPress={() => pick('collections')} />
+            <Stat icon="folder-outline" value={visibleCols.length} label="Koleksi" active={!q && mode === 'collections'} onPress={() => pick('collections')} />
             <View style={st.sep} />
             <Stat icon="book-outline" value={data.links.length} label="Simpanan" active={!q && mode === 'links'} onPress={() => pick('links')} />
             <View style={st.sep} />
@@ -450,6 +461,13 @@ export default function SearchScreen() {
 
         {body}
       </ScrollView>
+
+      <ActionSheet
+        visible={!!sheet}
+        title={sheet?.title ?? ''}
+        actions={sheet?.actions ?? []}
+        onClose={() => setSheet(null)}
+      />
 
       <EditCollectionForm
         visible={!!editCol}

@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ActionSheet, { SheetAction } from '../../components/ActionSheet';
 import { Brut, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
 import { addLinkTo, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 
@@ -21,7 +22,7 @@ export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data, update } = useData();
-  const { run, bar } = useUndo(update);
+  const { run } = useUndo(update);
   const col = data.collections.find((c) => c.id === id);
 
   const [sort, setSort] = usePersistedState<SortMode>('col_sort_' + id, 'newest');
@@ -107,23 +108,32 @@ export default function CollectionScreen() {
   ]);
 };
 
-  const handleDeleteSingleLink = () => {
-    if (!longPressLink) return;
-    const target = longPressLink;
-    Alert.alert('Hapus Link?', target.title, [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: () => {
-          run('Link dihapus', data, () =>
-            update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
-          );
-          setLongPressLink(null);
-        },
-      },
-    ]);
-  };
+  const handleDeleteSingleLink = (target: LinkItem) => {
+  Alert.alert('Hapus Link?', target.title, [
+    { text: 'Batal', style: 'cancel' },
+    {
+      text: 'Hapus',
+      style: 'destructive',
+      onPress: () =>
+        run('Link dihapus', data, () =>
+          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
+        ),
+    },
+  ]);
+};
+
+const linkActions = (l: LinkItem): SheetAction[] => [
+  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => { if (l.url) Linking.openURL(l.url); } },
+  {
+    icon: l.isPinned ? 'pin' : 'pin-outline',
+    label: l.isPinned ? 'Lepas Pin' : 'Sematkan',
+    tone: 'pin',
+    onPress: () =>
+      update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) })),
+  },
+  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => { if (l.url) Share.share({ message: l.url }); } },
+  { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => handleDeleteSingleLink(l) },
+];
 
   if (!col) return <SafeAreaView style={styles.container} />;
 
@@ -156,11 +166,10 @@ export default function CollectionScreen() {
             <Text style={styles.pillText}>{selected.length === items.length ? 'Batal' : 'Semua'}</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity 
-            onPress={handleBulkShare} 
+          <TouchableOpacity
+            onPress={handleBulkShare}
             disabled={selected.length === 0}
-            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FFD166' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}
-          >
+            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#9EC5FF' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}>
             <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Bagikan</Text>
           </TouchableOpacity>
           
@@ -172,12 +181,11 @@ export default function CollectionScreen() {
             <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Pindah</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity 
-            onPress={handleBulkDelete} 
+          <TouchableOpacity
+            onPress={handleBulkDelete}
             disabled={selected.length === 0}
-            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FEE2E2' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}
-          >
-            <Text style={[styles.pillText, selected.length === 0 ? { color: '#9CA3AF' } : { color: '#DC2626' }]}>Hapus</Text>
+            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FF9A9A' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}>
+            <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Hapus</Text>
           </TouchableOpacity>
           
           <TouchableOpacity 
@@ -209,7 +217,7 @@ export default function CollectionScreen() {
                         {l.image ? (
                           <Image source={{ uri: l.image }} style={styles.thumb} resizeMode="contain" />
                         ) : (
-                          <Text style={{ fontSize: 36 }}>🔗</Text>
+                          <Ionicons name="link-outline" size={40} color="#111" />
                         )}
                         {!l.seen && <Text style={styles.badge}>BARU</Text>}
                         <View style={styles.pinBadge}>
@@ -248,7 +256,7 @@ export default function CollectionScreen() {
                     {l.image ? (
                       <Image source={{ uri: l.image }} style={styles.thumb} resizeMode="contain" />
                     ) : (
-                      <Text style={{ fontSize: 36 }}>🔗</Text>
+                      <Ionicons name="link-outline" size={40} color="#111" />
                     )}
                     {!l.seen && <Text style={styles.badge}>BARU</Text>}
                     {selecting && (
@@ -331,62 +339,12 @@ export default function CollectionScreen() {
         </Brut>
       </Sheet>
 
-      {/* Modal Long Press Link (Gambar 2) */}
-      {longPressLink && (
-        <Sheet visible={!!longPressLink} onClose={() => setLongPressLink(null)}>
-          <Text style={{ fontSize: 18, fontWeight: '800', color: '#111', marginBottom: 16, textAlign: 'center' }}>
-            {longPressLink.title}
-          </Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingBottom: 20 }}>
-            
-            <TouchableOpacity 
-              onPress={() => { 
-                if (longPressLink.url) Linking.openURL(longPressLink.url); 
-                setLongPressLink(null); 
-              }} 
-              style={{ alignItems: 'center' }}
-            >
-              <View style={styles.iconCircle}><Ionicons name="open-outline" size={24} color="#111" /></View>
-              <Text style={styles.actionText}>Buka</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              onPress={() => { 
-                if (longPressLink) {
-                  update((d) => ({
-                    ...d, 
-                    links: d.links.map(l => l.id === longPressLink.id ? { ...l, isPinned: !l.isPinned } : l)
-                  }));
-                }
-                setLongPressLink(null); 
-              }} 
-              style={{ alignItems: 'center' }}
-            >
-              <View style={styles.iconCircle}>
-                <Ionicons name={longPressLink?.isPinned ? "pin" : "pin-outline"} size={24} color="#111" />
-              </View>
-              <Text style={styles.actionText}>{longPressLink?.isPinned ? 'Lepas Pin' : 'Sematkan'}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              onPress={() => { 
-                if (longPressLink.url) Share.share({ message: longPressLink.url }); 
-                setLongPressLink(null); 
-              }} 
-              style={{ alignItems: 'center' }}
-            >
-              <View style={styles.iconCircle}><Ionicons name="share-social" size={24} color="#111" /></View>
-              <Text style={styles.actionText}>Bagikan</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={handleDeleteSingleLink} style={{ alignItems: 'center' }}>
-              <View style={[styles.iconCircle, { backgroundColor: '#FEE2E2' }]}><Ionicons name="trash" size={24} color="#DC2626" /></View>
-              <Text style={[styles.actionText, { color: '#DC2626' }]}>Hapus</Text>
-            </TouchableOpacity>
-            
-          </View>
-        </Sheet>
-      )}
+      <ActionSheet
+      visible={!!longPressLink}
+      title={longPressLink?.title ?? ''}
+      actions={longPressLink ? linkActions(longPressLink) : []}
+      onClose={() => setLongPressLink(null)}
+      />
 
       {/* Modal Pindahkan (Untuk Bulk Move) */}
       <CollectionPicker
@@ -405,7 +363,6 @@ export default function CollectionScreen() {
         onClose={() => setMoveOpen(false)}
         onAddNew={() => Alert.alert('Info', 'Fitur tambah koleksi dari sini segera hadir.')}
       />
-      {bar}
     </SafeAreaView>
   );
 }
@@ -437,8 +394,6 @@ const styles = StyleSheet.create({
     padding: 12, fontSize: 16, backgroundColor: '#FAFAFA',
   },
   barText: { fontWeight: '800', fontSize: 16, color: '#111' },
-  iconCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFD166', borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  actionText: { fontSize: 14, fontWeight: '700', color: '#111' },
     pinBadge: {
     position: 'absolute', top: 0, right: 0, backgroundColor: '#FFD166',
     padding: 6, borderBottomLeftRadius: 12, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#111'

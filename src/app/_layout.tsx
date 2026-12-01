@@ -3,7 +3,6 @@ import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
-import { ContextMenuHost } from '../components/ContextMenu';
 import LockScreen from '../components/LockScreen';
 import { UndoHost } from '../components/ui';
 
@@ -59,7 +58,6 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
       <UndoHost />
-      <ContextMenuHost />
       {!unlocked && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]}>
           <LockScreen

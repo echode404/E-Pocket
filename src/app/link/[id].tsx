@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TagPicker from '../../components/TagPicker';
-import { Brut, CollectionForm, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
+import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
 import { addTagTo, Collection, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
 
@@ -228,7 +228,10 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
 
           <View style={styles.metaRow}>
             <View style={styles.chip}>
-              <Text style={{ fontWeight: '700', color: '#111' }}>{col?.icon} {col?.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {col && <CollectionIcon icon={col.icon} size={18} />}
+              <Text style={{ fontWeight: '700', color: '#111' }}>{col?.name}</Text>
+            </View>
             </View>
             <Text style={styles.date}>
               {new Date(link.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -406,7 +409,7 @@ const styles = StyleSheet.create({
     padding: 14, minHeight: 100, fontSize: 15, textAlignVertical: 'top',
   },
   tagChip: {
-  flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FF6B6B',
+  flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FF9A9A',
   borderWidth: 2, borderColor: '#111', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6,
 },
 tagChipText: { fontWeight: '800', color: '#111' },

@@ -1,16 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  Modal, Pressable, ScrollView,
-  StyleProp,
-  StyleSheet,
-  Text, TextInput, TouchableOpacity,
-  View,
-  ViewStyle,
+  Animated, Dimensions, Modal, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
+  TouchableOpacity, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
 import { clearUndo, Collection, Data, restoreData, showUndo, subscribeUndo, UndoItem, Updater } from '../lib/store';
-
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+import { COLLECTION_COLORS, COLLECTION_ICONS, DEFAULT_ICON, IconName, normalizeIcon } from '../lib/theme';
 
 type BrutProps = {
   children?: ReactNode;
@@ -62,28 +57,54 @@ export function IconBtn({ name, onPress, bg = '#fff' }: { name: IconName; onPres
   );
 }
 
+// Ikon koleksi: ikon garis hitam (emoji lama otomatis diubah)
+export function CollectionIcon({ icon, size = 24 }: { icon: string; size?: number }) {
+  return <Ionicons name={normalizeIcon(icon)} size={size} color="#111" />;
+}
+
+/* ---------- Menu dari bawah ---------- */
+// Lapisan gelap menutupi SELURUH layar di belakang menu, jadi tidak ada putih yang bocor di sudut melengkung.
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+  const [mounted, setMounted] = useState(visible);
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      Animated.timing(anim, { toValue: 1, duration: 240, useNativeDriver: true }).start();
+    } else {
+      Animated.timing(anim, { toValue: 0, duration: 180, useNativeDriver: true }).start(({ finished }) => {
+        if (finished) setMounted(false);
+      });
+    }
+  }, [visible]);
+
+  if (!mounted) return null;
+
+  const H = Dimensions.get('window').height;
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [H, 0] });
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={onClose} />
-      <View style={s.sheet}>{children}</View>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)', opacity: anim }]}>
+          <Pressable style={{ flex: 1 }} onPress={onClose} />
+        </Animated.View>
+        <Animated.View style={[s.sheet, { transform: [{ translateY }] }]}>{children}</Animated.View>
+      </View>
     </Modal>
   );
 }
 
 export function MenuRow({
-  icon, label, right, onPress, danger, hideArrow = false, // Tambahkan hideArrow
+  icon, label, right, onPress, danger, hideArrow = false,
 }: { icon: IconName; label: string; right?: string; onPress: () => void; danger?: boolean; hideArrow?: boolean }) {
   return (
     <TouchableOpacity onPress={onPress} style={s.row}>
       <Ionicons name={icon} size={24} color={danger ? '#DC2626' : '#111'} />
       <Text style={[s.rowText, danger && { color: '#DC2626' }]}>{label}</Text>
       {right ? <Text style={s.rowRight}>{right}</Text> : null}
-      
-      {/* Hanya tampilkan panah jika hideArrow bernilai false */}
-      {!hideArrow && (
-        <Ionicons name="chevron-forward" size={20} color="#9CA3AF" style={{ marginLeft: 10 }} />
-      )}
+      {!hideArrow && <Ionicons name="chevron-forward" size={20} color="#9CA3AF" style={{ marginLeft: 10 }} />}
     </TouchableOpacity>
   );
 }
@@ -100,9 +121,8 @@ export function CollectionPicker({
     if (visible) setSelectedId(null);
   }, [visible]);
 
-  // Pisahkan folder saat ini dan folder lainnya
-  const currentCol = collections.find(c => c.id === currentId);
-  const otherCols = collections.filter(c => c.id !== currentId);
+  const currentCol = collections.find((c) => c.id === currentId);
+  const otherCols = collections.filter((c) => c.id !== currentId);
 
   return (
     <Sheet visible={visible} onClose={onClose}>
@@ -112,31 +132,24 @@ export function CollectionPicker({
           <Ionicons name="folder-open-outline" size={28} color="#111" />
         </TouchableOpacity>
       </View>
-      
+
       <ScrollView style={{ maxHeight: 350 }}>
-        {/* 1. Tampilkan Folder Saat Ini di Paling Atas */}
         {currentCol && (
           <View style={[s.row, { opacity: 0.5, backgroundColor: '#F9FAFB' }]}>
-            <Text style={{ fontSize: 22 }}>{currentCol.icon}</Text>
-            <Text style={[s.rowText, { fontStyle: 'italic' }]}>
-              {currentCol.name} (Saat ini)
-            </Text>
+            <CollectionIcon icon={currentCol.icon} size={24} />
+            <Text style={[s.rowText, { fontStyle: 'italic' }]}>{currentCol.name} (Saat ini)</Text>
           </View>
         )}
 
-        {/* 2. Tampilkan Folder Lainnya */}
         {otherCols.map((c) => {
           const isSelected = selectedId === c.id;
           return (
-            <TouchableOpacity 
-              key={c.id} 
-              style={[
-                s.row, 
-                isSelected && { backgroundColor: '#FFD166', borderRadius: 8, borderBottomWidth: 0 }
-              ]} 
+            <TouchableOpacity
+              key={c.id}
+              style={[s.row, isSelected && { backgroundColor: '#FFD166', borderRadius: 8, borderBottomWidth: 0 }]}
               onPress={() => setSelectedId(c.id)}
             >
-              <Text style={{ fontSize: 22 }}>{c.icon}</Text>
+              <CollectionIcon icon={c.icon} size={24} />
               <Text style={s.rowText}>{c.name}</Text>
               {isSelected && <Ionicons name="checkmark-circle" size={24} color="#111" />}
             </TouchableOpacity>
@@ -144,21 +157,175 @@ export function CollectionPicker({
         })}
       </ScrollView>
 
-      <Brut 
-        onPress={() => selectedId && onPick(selectedId)} 
-        bg={selectedId ? '#FFD166' : '#E5E7EB'} 
-        wrap={{ marginTop: 20 }} 
+      <Brut
+        onPress={() => selectedId && onPick(selectedId)}
+        bg={selectedId ? '#FFD166' : '#E5E7EB'}
+        wrap={{ marginTop: 20 }}
         style={{ padding: 14, alignItems: 'center' }}
       >
         <Text style={{ fontWeight: '800', fontSize: 16, color: selectedId ? '#111' : '#9CA3AF' }}>
-          {selectedId ? `Pindahkan ke "${collections.find(c => c.id === selectedId)?.name}"` : 'Pilih koleksi'}
+          {selectedId ? `Pindahkan ke "${collections.find((c) => c.id === selectedId)?.name}"` : 'Pilih koleksi'}
         </Text>
       </Brut>
     </Sheet>
   );
 }
 
-// Dipanggil seperti sebelumnya: const { run } = useUndo(update);
+/* ---------- Form koleksi (kotak warna + grid ikon) ---------- */
+
+const COLS = 8;
+const GAP = 8;
+
+function CollectionEditor({
+  visible, onClose, onSave, initial, title, submitLabel,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSave: (c: Omit<Collection, 'id'>) => void;
+  initial: Collection | null;
+  title: string;
+  submitLabel: string;
+}) {
+  const { width, height } = useWindowDimensions();
+  const size = Math.floor((width - 45 - GAP * (COLS - 1)) / COLS);
+
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(COLLECTION_COLORS[0]);
+  const [icon, setIcon] = useState<string>(DEFAULT_ICON);
+
+  useEffect(() => {
+    if (!visible) return;
+    setName(initial?.name ?? '');
+    setColor(initial?.color ?? COLLECTION_COLORS[0]);
+    setIcon(initial ? normalizeIcon(initial.icon) : DEFAULT_ICON);
+  }, [visible, initial?.id]);
+
+  const canSave = name.trim().length > 0;
+  const save = () => {
+    if (!canSave) return;
+    onSave({ name: name.trim(), color, icon });
+    onClose();
+  };
+
+  return (
+    <Sheet visible={visible} onClose={onClose}>
+      <View style={s.editorHead}>
+        <Text style={s.sheetTitle}>{title}</Text>
+        <Brut onPress={onClose} radius={10} style={s.closeBtn}>
+          <Ionicons name="close" size={24} color="#111" />
+        </Brut>
+      </View>
+
+      <ScrollView
+        style={{ maxHeight: height * 0.62 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={s.lblRow}>
+          <Text style={s.lbl}>NAMA</Text>
+          <Text style={s.counter}>{name.length}/40</Text>
+        </View>
+        <TextInput
+          style={s.input}
+          placeholder="mis. Liburan, Inspirasi Desain..."
+          placeholderTextColor="#9CA3AF"
+          value={name}
+          onChangeText={setName}
+          maxLength={40}
+        />
+
+        <Text style={[s.lbl, { marginTop: 22, marginBottom: 10 }]}>WARNA</Text>
+        <View style={s.grid}>
+          {COLLECTION_COLORS.map((c) => {
+            const on = color.toLowerCase() === c.toLowerCase();
+            return (
+              <TouchableOpacity
+                key={c}
+                activeOpacity={0.8}
+                onPress={() => setColor(c)}
+                style={{
+                  width: size, height: size, backgroundColor: c, borderRadius: 8,
+                  borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                {on && <Ionicons name="checkmark" size={22} color="#111" />}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={[s.lbl, { marginTop: 22, marginBottom: 10 }]}>IKON</Text>
+        <View style={s.grid}>
+          {COLLECTION_ICONS.map((i) => {
+            const on = icon === i;
+            return (
+              <TouchableOpacity
+                key={i}
+                activeOpacity={0.8}
+                onPress={() => setIcon(i)}
+                style={{
+                  width: size, height: size, borderRadius: 8, backgroundColor: on ? color : '#FAFAFA',
+                  borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                <Ionicons name={i} size={Math.round(size * 0.55)} color="#111" />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View style={{ height: 8 }} />
+      </ScrollView>
+
+      <Brut
+        onPress={save}
+        bg={canSave ? '#FFD166' : '#EFEFEF'}
+        wrap={{ marginTop: 16 }}
+        style={{ padding: 15, alignItems: 'center' }}
+      >
+        <Text style={{ fontWeight: '800', fontSize: 16, color: canSave ? '#111' : '#9CA3AF' }}>{submitLabel}</Text>
+      </Brut>
+    </Sheet>
+  );
+}
+
+export function CollectionForm({
+  visible, onClose, onSave,
+}: { visible: boolean; onClose: () => void; onSave: (c: Omit<Collection, 'id'>) => void }) {
+  return (
+    <CollectionEditor
+      visible={visible}
+      onClose={onClose}
+      onSave={onSave}
+      initial={null}
+      title="Tambah koleksi baru"
+      submitLabel="Buat koleksi"
+    />
+  );
+}
+
+export function EditCollectionForm({
+  visible, onClose, onSave, initialData,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSave: (c: Omit<Collection, 'id'>) => void;
+  initialData: Collection | null;
+}) {
+  return (
+    <CollectionEditor
+      visible={visible}
+      onClose={onClose}
+      onSave={onSave}
+      initial={initialData}
+      title="Edit koleksi"
+      submitLabel="Perbarui koleksi"
+    />
+  );
+}
+
+/* ---------- Urungkan (undo) ---------- */
+
+// Dipanggil seperti biasa: const { run } = useUndo(update);
 export function useUndo(_update?: Updater) {
   const run = (message: string, snapshot: Data, action: () => void) => {
     action();
@@ -167,7 +334,7 @@ export function useUndo(_update?: Updater) {
   return { run, bar: null };
 }
 
-// Bar "URUNGKAN": dipasang SEKALI di _layout.tsx
+// Bar "URUNGKAN": dipasang sekali di _layout.tsx
 export function UndoHost() {
   const [item, setItem] = useState<UndoItem | null>(null);
 
@@ -190,133 +357,12 @@ export function UndoHost() {
   );
 }
 
-const COLORS = ['#F97316', '#EF4444', '#EAB308', '#22C55E', '#06B6D4', '#3B82F6', '#8B5CF6', '#EC4899', '#9CA3AF'];
-const ICONS = ['📁', '🛒', '⭐', '💼', '🎮', '🍜', '✈️', '📚', '🎵', '💡', '🏠', '💻'];
-
-export function CollectionForm({
-  visible, onClose, onSave,
-}: { visible: boolean; onClose: () => void; onSave: (c: Omit<Collection, 'id'>) => void }) {
-  const [name, setName] = useState('');
-  const [color, setColor] = useState(COLORS[0]);
-  const [icon, setIcon] = useState(ICONS[0]);
-
-  const save = () => {
-    if (!name.trim()) return;
-    onSave({ name: name.trim(), color, icon });
-    setName('');
-    onClose();
-  };
-
-  return (
-    <Sheet visible={visible} onClose={onClose}>
-      <Text style={s.sheetTitle}>Koleksi baru</Text>
-      <TextInput style={s.input} placeholder="Nama koleksi" value={name} onChangeText={setName} />
-
-      <Text style={s.label}>WARNA</Text>
-      <View style={s.wrapRow}>
-        {COLORS.map((c) => (
-          <TouchableOpacity
-            key={c}
-            onPress={() => setColor(c)}
-            style={[s.swatch, { backgroundColor: c }, color === c && s.selected]}
-          />
-        ))}
-      </View>
-
-      <Text style={s.label}>LOGO</Text>
-      <View style={s.wrapRow}>
-        {ICONS.map((i) => (
-          <TouchableOpacity
-            key={i}
-            onPress={() => setIcon(i)}
-            style={[s.iconCell, icon === i && s.selected]}
-          >
-            <Text style={{ fontSize: 22 }}>{i}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <Brut onPress={save} bg="#FFD166" wrap={{ marginTop: 20 }} style={{ padding: 14, alignItems: 'center' }}>
-        <Text style={{ fontWeight: '700', fontSize: 16, color: '#111' }}>Buat Koleksi</Text>
-      </Brut>
-    </Sheet>
-  );
-}
-
-export function EditCollectionForm({
-  visible, onClose, onSave, initialData,
-}: { 
-  visible: boolean; 
-  onClose: () => void; 
-  onSave: (c: Omit<Collection, 'id'>) => void;
-  initialData: Collection | null;
-}) {
-  const [name, setName] = useState('');
-  const [color, setColor] = useState(COLORS[0]);
-  const [icon, setIcon] = useState(ICONS[0]);
-
-  // Isi data awal saat form dibuka
-  useEffect(() => {
-    if (initialData) {
-      setName(initialData.name);
-      setColor(initialData.color);
-      setIcon(initialData.icon);
-    }
-  }, [initialData]);
-
-  const save = () => {
-    if (!name.trim()) return;
-    onSave({ name: name.trim(), color, icon });
-    onClose();
-  };
-
-  return (
-    <Sheet visible={visible} onClose={onClose}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={s.sheetTitle}>Edit Koleksi</Text>
-        <TouchableOpacity onPress={onClose}>
-          <Ionicons name="close" size={28} color="#111" />
-        </TouchableOpacity>
-      </View>
-      
-      <Text style={s.label}>NAMA</Text>
-      <TextInput style={s.input} placeholder="Nama koleksi" value={name} onChangeText={setName} />
-
-      <Text style={s.label}>WARNA</Text>
-      <View style={s.wrapRow}>
-        {COLORS.map((c) => (
-          <TouchableOpacity
-            key={c}
-            onPress={() => setColor(c)}
-            style={[s.swatch, { backgroundColor: c }, color === c && s.selected]}
-          />
-        ))}
-      </View>
-
-      <Text style={s.label}>IKON</Text>
-      <View style={s.wrapRow}>
-        {ICONS.map((i) => (
-          <TouchableOpacity
-            key={i}
-            onPress={() => setIcon(i)}
-            style={[s.iconCell, icon === i && s.selected]}
-          >
-            <Text style={{ fontSize: 22 }}>{i}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      <Brut onPress={save} bg="#FFD166" wrap={{ marginTop: 20 }} style={{ padding: 14, alignItems: 'center' }}>
-        <Text style={{ fontWeight: '700', fontSize: 16, color: '#111' }}>Perbarui Koleksi</Text>
-      </Brut>
-    </Sheet>
-  );
-}
-
 const s = StyleSheet.create({
+  // Garis hitam hanya di atas dan kedua sisi; bagian bawah rata dengan tepi layar
   sheet: {
     backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderWidth: 2.5, borderColor: '#111', padding: 20, paddingBottom: 36,
+    borderTopWidth: 2.5, borderLeftWidth: 2.5, borderRightWidth: 2.5, borderColor: '#111',
+    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 32,
   },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12 },
   row: {
@@ -325,19 +371,19 @@ const s = StyleSheet.create({
   },
   rowText: { flex: 1, fontSize: 17, fontWeight: '600', color: '#111' },
   rowRight: { color: '#6B7280', fontSize: 14 },
+
+  editorHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  closeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  lblRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  lbl: { fontSize: 13, fontWeight: '800', color: '#111' },
+  counter: { fontSize: 13, color: '#9CA3AF' },
   input: {
     borderWidth: 2, borderColor: '#111', borderRadius: 12,
-    padding: 12, fontSize: 16, backgroundColor: '#FAFAFA',
+    padding: 14, fontSize: 16, backgroundColor: '#FAFAFA', color: '#111',
   },
-  label: { fontSize: 12, fontWeight: '800', color: '#111', marginTop: 18, marginBottom: 8 },
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  swatch: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: '#D1D5DB' },
-  iconCell: {
-    width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: '#D1D5DB',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  selected: { borderColor: '#111', borderWidth: 3 },
-    undoBar: {
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+
+  undoBar: {
     position: 'absolute', left: 16, right: 16, bottom: 24, flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#111', borderRadius: 14, paddingVertical: 12, paddingLeft: 16, paddingRight: 8,
   },

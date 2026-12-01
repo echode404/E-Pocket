@@ -8,7 +8,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Brut, CollectionForm, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
+import { Brut, CollectionForm, CollectionIcon, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
 import { addLinkTo, Collection, UNSORTED, useData, usePersistedState } from '../lib/store';
 
 type SortMode = 'newest' | 'oldest' | 'az' | 'lastSaved';
@@ -194,7 +194,7 @@ export default function LinksHome() {
                 <Brut onPress={() => open(c.id)} onLongPress={c.id === UNSORTED ? undefined : () => setActionCol(c)} style={styles.card}>
                   <View style={styles.cardTop}>
                     <View style={[styles.iconBox, { backgroundColor: c.color }]}>
-                      <Text style={{ fontSize: 22 }}>{c.icon}</Text>
+                      <CollectionIcon icon={c.icon} size={26} />
                     </View>
                     <View style={{ alignItems: 'flex-end', gap: 4 }}>
                       <Text style={styles.count}>{items.length} simpanan</Text>
@@ -244,7 +244,7 @@ export default function LinksHome() {
             }} 
             style={{ alignItems: 'center' }}
           >
-            <View style={[styles.iconCircle, { backgroundColor: '#DBEAFE' }]}>
+            <View style={[styles.iconCircle, { backgroundColor: '#9EC5FF' }]}>
               <Ionicons name="share-social" size={24} color="#111" />
             </View>
             <Text style={styles.actionText}>Bagikan</Text>
@@ -279,10 +279,10 @@ export default function LinksHome() {
             }} 
             style={{ alignItems: 'center' }}
           >
-            <View style={[styles.iconCircle, { backgroundColor: '#FEE2E2' }]}>
-              <Ionicons name="trash" size={24} color="#DC2626" />
+            <View style={[styles.iconCircle, { backgroundColor: '#FF9A9A' }]}>
+              <Ionicons name="trash" size={24} color="#111" />
             </View>
-            <Text style={[styles.actionText, { color: '#DC2626' }]}>Hapus</Text>
+            <Text style={styles.actionText}>Hapus</Text>
           </TouchableOpacity>
 
         </View>
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   plus: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   bell: {
-    width: 48, height: 48, borderRadius: 12, backgroundColor: '#06D6A0',
+    width: 48, height: 48, borderRadius: 12, backgroundColor: '#8FE3CF',
     borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
   },
   bannerTitle: { fontSize: 16, fontWeight: '800', color: '#111' },

@@ -1,3 +1,4 @@
+import { normalizeColor, normalizeIcon } from './theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,7 +31,8 @@ export const SORT_LABELS: Record<SortMode, string> = {
 };
 
 const KEY = 'epocket_v2';
-const DEFAULT_COL: Collection = { id: UNSORTED, name: 'Belum Diurutkan', color: '#9CA3AF', icon: '📁' };
+
+const DEFAULT_COL: Collection = { id: UNSORTED, name: 'Belum Diurutkan', color: '#D9DDE3', icon: 'folder-outline' };
 
 export const host = (url: string) =>
   url.replace(/^https?:\/\//i, '').replace(/^www\./, '').split('/')[0];
@@ -39,6 +41,7 @@ export async function loadData(): Promise<Data> {
   const raw = await AsyncStorage.getItem(KEY);
   if (raw) {
     const d: Data = JSON.parse(raw);
+    d.collections = d.collections.map((c) => ({ ...c, icon: normalizeIcon(c.icon), color: normalizeColor(c.color) }));
     if (!d.collections.some((c) => c.id === UNSORTED)) d.collections.unshift(DEFAULT_COL);
     return d;
   }
