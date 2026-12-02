@@ -1,15 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useMemo, useState } from 'react';
-import {
-  Alert, Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput,
-  TouchableOpacity, View,
-} from 'react-native';
+import { Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View, } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import { Brut, CollectionIcon, EditCollectionForm, useUndo } from '../components/ui';
 import { TAG_COLORS } from '../lib/theme';
 import { Collection, host, LinkItem, UNSORTED, useData } from '../lib/store';
+import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Mode = 'home' | 'collections' | 'links' | 'pinned' | 'tags';
@@ -197,45 +195,39 @@ export default function SearchScreen() {
     update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) }));
 
   const deleteLink = (l: LinkItem) =>
-    Alert.alert('Hapus link?', l.title, [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: () =>
-          run('Link dihapus', data, () =>
-            update((d) => ({ ...d, links: d.links.filter((x) => x.id !== l.id) }))
-          ),
-      },
-    ]);
+  confirmDialog({
+    title: 'Hapus link',
+    message: 'Hapus link ini secara permanen?',
+    onConfirm: () =>
+      run('Link dihapus', data, () =>
+        update((d) => ({ ...d, links: d.links.filter((x) => x.id !== l.id) }))
+      ),
+  });
 
-  const shareCol = (c: Collection) => {
-    const items = data.links.filter((l) => l.collectionId === c.id);
-    if (items.length === 0) {
-      Alert.alert('Kosong', 'Folder ini belum ada link untuk dibagikan.');
-      return;
-    }
-    Share.share({
-      message: `Koleksi: ${c.name}\n\n` + items.map((l, i) => `${i + 1}. ${l.title}\n${l.url}`).join('\n\n'),
-    });
-  };
+const shareCol = (c: Collection) => {
+  const items = data.links.filter((l) => l.collectionId === c.id);
+  if (items.length === 0) {
+    alertDialog('Kosong', 'Folder ini belum ada link untuk dibagikan.');
+    return;
+  }
+  Share.share({
+    message: `Koleksi: ${c.name}\n\n` + items.map((l, i) => `${i + 1}. ${l.title}\n${l.url}`).join('\n\n'),
+  });
+};
 
-  const deleteCol = (c: Collection) =>
-    Alert.alert('Hapus koleksi?', `Folder "${c.name}" beserta ${countIn(c.id)} link di dalamnya akan dihapus.`, [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: () =>
-          run(`Koleksi "${c.name}" dihapus`, data, () =>
-            update((d) => ({
-              ...d,
-              collections: d.collections.filter((x) => x.id !== c.id),
-              links: d.links.filter((x) => x.collectionId !== c.id),
-            }))
-          ),
-      },
-    ]);
+const deleteCol = (c: Collection) =>
+  confirmDialog({
+    title: 'Hapus koleksi',
+    message: `Koleksi ini beserta semua isinya (${countIn(c.id)} simpanan) akan dihapus permanen. Lanjutkan?`,
+    onConfirm: () =>
+      run(`Koleksi "${c.name}" dihapus`, data, () =>
+        update((d) => ({
+          ...d,
+          collections: d.collections.filter((x) => x.id !== c.id),
+          links: d.links.filter((x) => x.collectionId !== c.id),
+        }))
+      ),
+  });
 
   const saveEdit = (c: Omit<Collection, 'id'>) => {
     if (!editCol) return;

@@ -1,30 +1,25 @@
 // konfirmasi keluar aplikasi
 import { useCallback } from 'react';
-import { Alert, BackHandler } from 'react-native';
-
+import { BackHandler } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 export default function Home() {
 
   const router = useRouter();
 
-      useFocusEffect(
+    useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
-        Alert.alert(
-          'Keluar Aplikasi',
-          'Apakah kamu yakin ingin keluar dari E-Pocket?',
-          [
-            { text: 'Batal', style: 'cancel', onPress: () => {} },
-            { 
-              text: 'Keluar', 
-              style: 'destructive', 
-              onPress: () => BackHandler.exitApp() 
-            },
-          ]
-        );
-        return true; 
+        confirmDialog({
+          title: 'Keluar Aplikasi',
+          message: 'Apakah kamu yakin ingin keluar dari E-Pocket?',
+          confirmLabel: 'Keluar',
+          tone: 'primary',
+          onConfirm: () => BackHandler.exitApp(),
+        });
+        return true;
       };
 
       // PERUBAHAN DI SINI: Simpan listener ke dalam variabel
@@ -50,7 +45,7 @@ export default function Home() {
 
       <TouchableOpacity
         style={[styles.card, { backgroundColor: '#DCFCE7' }]}
-        onPress={() => Alert.alert('Segera hadir', 'Fitur Stok Bulanan kita buat berikutnya')}
+        onPress={() => alertDialog('Segera hadir', 'Fitur Stok Bulanan kita buat berikutnya')}
       >
         <Text style={styles.cardTitle}>🛒 Stok Bulanan</Text>
         <Text style={styles.cardDesc}>Pengingat belanja dan riwayat harga</Text>

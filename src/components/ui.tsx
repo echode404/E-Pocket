@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, Modal, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
+  Animated, Dimensions, Keyboard, Modal, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
   TouchableOpacity, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
 import { clearUndo, Collection, Data, restoreData, showUndo, subscribeUndo, UndoItem, Updater } from '../lib/store';
@@ -62,6 +62,19 @@ export function CollectionIcon({ icon, size = 24 }: { icon: string; size?: numbe
   return <Ionicons name={normalizeIcon(icon)} size={size} color="#111" />;
 }
 
+function useKeyboardHeight() {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setH(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return h;
+}
+
 /* ---------- Menu dari bawah ---------- */
 // Lapisan gelap menutupi SELURUH layar di belakang menu, jadi tidak ada putih yang bocor di sudut melengkung.
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
@@ -109,6 +122,8 @@ export function MenuRow({
   );
 }
 
+/* ---------- Daftar "Pindahkan ke koleksi" ---------- */
+
 export function CollectionPicker({
   visible, title, collections, currentId, onPick, onClose, onAddNew,
 }: {
@@ -123,55 +138,67 @@ export function CollectionPicker({
 
   const currentCol = collections.find((c) => c.id === currentId);
   const otherCols = collections.filter((c) => c.id !== currentId);
+  const selectedName = collections.find((c) => c.id === selectedId)?.name;
 
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={s.sheetTitle}>{title}</Text>
-        <TouchableOpacity onPress={onAddNew}>
-          <Ionicons name="folder-open-outline" size={28} color="#111" />
-        </TouchableOpacity>
+      <View style={s.pickHead}>
+        <Text style={[s.sheetTitle, { marginBottom: 0 }]}>{title}</Text>
+        <Brut onPress={onAddNew} radius={10} style={s.closeBtn}>
+          <Ionicons name="folder-open-outline" size={22} color="#111" />
+        </Brut>
       </View>
 
-      <ScrollView style={{ maxHeight: 350 }}>
+      <ScrollView style={{ maxHeight: 320 }}>
         {currentCol && (
-          <View style={[s.row, { opacity: 0.5, backgroundColor: '#F9FAFB' }]}>
-            <CollectionIcon icon={currentCol.icon} size={24} />
-            <Text style={[s.rowText, { fontStyle: 'italic' }]}>{currentCol.name} (Saat ini)</Text>
+          <View style={[s.pickRow, { opacity: 0.55, backgroundColor: '#F6F6F6' }]}>
+            <View style={[s.pickIcon, { backgroundColor: currentCol.color }]}>
+              <CollectionIcon icon={currentCol.icon} size={20} />
+            </View>
+            <Text style={[s.pickName, { fontStyle: 'italic' }]}>{currentCol.name} (Saat ini)</Text>
           </View>
         )}
 
         {otherCols.map((c) => {
-          const isSelected = selectedId === c.id;
+          const on = selectedId === c.id;
           return (
             <TouchableOpacity
               key={c.id}
-              style={[s.row, isSelected && { backgroundColor: '#FFD166', borderRadius: 8, borderBottomWidth: 0 }]}
+              activeOpacity={0.7}
+              style={[s.pickRow, on && { backgroundColor: '#FFE9A8' }]}
               onPress={() => setSelectedId(c.id)}
             >
-              <CollectionIcon icon={c.icon} size={24} />
-              <Text style={s.rowText}>{c.name}</Text>
-              {isSelected && <Ionicons name="checkmark-circle" size={24} color="#111" />}
+              <View style={[s.pickIcon, { backgroundColor: c.color }]}>
+                <CollectionIcon icon={c.icon} size={20} />
+              </View>
+              <Text style={s.pickName}>{c.name}</Text>
+              {on && <Ionicons name="checkmark-circle" size={24} color="#111" />}
             </TouchableOpacity>
           );
         })}
       </ScrollView>
 
-      <Brut
-        onPress={() => selectedId && onPick(selectedId)}
-        bg={selectedId ? '#FFD166' : '#E5E7EB'}
-        wrap={{ marginTop: 20 }}
-        style={{ padding: 14, alignItems: 'center' }}
-      >
-        <Text style={{ fontWeight: '800', fontSize: 16, color: selectedId ? '#111' : '#9CA3AF' }}>
-          {selectedId ? `Pindahkan ke "${collections.find((c) => c.id === selectedId)?.name}"` : 'Pilih koleksi'}
-        </Text>
-      </Brut>
+      <View style={s.pickDivider} />
+
+      {selectedId ? (
+        <Brut
+          onPress={() => onPick(selectedId)}
+          bg="#FFD166"
+          wrap={{ marginTop: 16 }}
+          style={{ padding: 15, alignItems: 'center' }}
+        >
+          <Text style={{ fontWeight: '800', fontSize: 16, color: '#111' }}>{`Pindahkan ke "${selectedName}"`}</Text>
+        </Brut>
+      ) : (
+        <View style={s.pickDisabled}>
+          <Text style={{ fontWeight: '800', fontSize: 16, color: '#9CA3AF' }}>Pilih koleksi</Text>
+        </View>
+      )}
     </Sheet>
   );
 }
 
-/* ---------- Form koleksi (kotak warna + grid ikon) ---------- */
+/* ---------- Form koleksi (nama tetap terlihat, warna dan ikon di kotak scroll) ---------- */
 
 const COLS = 8;
 const GAP = 8;
@@ -187,7 +214,12 @@ function CollectionEditor({
   submitLabel: string;
 }) {
   const { width, height } = useWindowDimensions();
-  const size = Math.floor((width - 45 - GAP * (COLS - 1)) / COLS);
+  const kb = useKeyboardHeight();
+
+  // Lebar kotak = lebar layar - tepi sheet - bingkai dan padding kotak scroll
+  const size = Math.floor((width - 73 - GAP * (COLS - 1)) / COLS);
+  // Tinggi kotak scroll menyesuaikan sisa layar. Naikkan angka 290 jika form masih tertutup di HP kecil.
+  const boxH = Math.max(150, Math.min(340, height - kb - 290));
 
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLLECTION_COLORS[0]);
@@ -216,65 +248,64 @@ function CollectionEditor({
         </Brut>
       </View>
 
-      <ScrollView
-        style={{ maxHeight: height * 0.62 }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={s.lblRow}>
-          <Text style={s.lbl}>NAMA</Text>
-          <Text style={s.counter}>{name.length}/40</Text>
-        </View>
-        <TextInput
-          style={s.input}
-          placeholder="mis. Liburan, Inspirasi Desain..."
-          placeholderTextColor="#9CA3AF"
-          value={name}
-          onChangeText={setName}
-          maxLength={40}
-        />
+      <View style={s.lblRow}>
+        <Text style={s.lbl}>NAMA</Text>
+        <Text style={s.counter}>{name.length}/40</Text>
+      </View>
+      <TextInput
+        style={s.input}
+        placeholder="mis. Liburan, Inspirasi Desain..."
+        placeholderTextColor="#9CA3AF"
+        value={name}
+        onChangeText={setName}
+        maxLength={40}
+      />
 
-        <Text style={[s.lbl, { marginTop: 22, marginBottom: 10 }]}>WARNA</Text>
-        <View style={s.grid}>
-          {COLLECTION_COLORS.map((c) => {
-            const on = color.toLowerCase() === c.toLowerCase();
-            return (
-              <TouchableOpacity
-                key={c}
-                activeOpacity={0.8}
-                onPress={() => setColor(c)}
-                style={{
-                  width: size, height: size, backgroundColor: c, borderRadius: 8,
-                  borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                {on && <Ionicons name="checkmark" size={22} color="#111" />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+      {/* Kotak yang bisa di-scroll: warna dan ikon */}
+      <View style={[s.pickBox, { height: boxH }]}>
+        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+          <Text style={[s.lbl, { marginTop: 12, marginBottom: 10 }]}>WARNA</Text>
+          <View style={s.grid}>
+            {COLLECTION_COLORS.map((c) => {
+              const on = color.toLowerCase() === c.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={c}
+                  activeOpacity={0.8}
+                  onPress={() => setColor(c)}
+                  style={{
+                    width: size, height: size, backgroundColor: c, borderRadius: 8,
+                    borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+                  }}
+                >
+                  {on && <Ionicons name="checkmark" size={20} color="#111" />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-        <Text style={[s.lbl, { marginTop: 22, marginBottom: 10 }]}>IKON</Text>
-        <View style={s.grid}>
-          {COLLECTION_ICONS.map((i) => {
-            const on = icon === i;
-            return (
-              <TouchableOpacity
-                key={i}
-                activeOpacity={0.8}
-                onPress={() => setIcon(i)}
-                style={{
-                  width: size, height: size, borderRadius: 8, backgroundColor: on ? color : '#FAFAFA',
-                  borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <Ionicons name={i} size={Math.round(size * 0.55)} color="#111" />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        <View style={{ height: 8 }} />
-      </ScrollView>
+          <Text style={[s.lbl, { marginTop: 20, marginBottom: 10 }]}>IKON</Text>
+          <View style={s.grid}>
+            {COLLECTION_ICONS.map((i) => {
+              const on = icon === i;
+              return (
+                <TouchableOpacity
+                  key={i}
+                  activeOpacity={0.8}
+                  onPress={() => setIcon(i)}
+                  style={{
+                    width: size, height: size, borderRadius: 8, backgroundColor: on ? color : '#fff',
+                    borderWidth: on ? 3 : 1.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name={i} size={Math.round(size * 0.58)} color="#111" />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <View style={{ height: 14 }} />
+        </ScrollView>
+      </View>
 
       <Brut
         onPress={save}
@@ -357,56 +388,6 @@ export function UndoHost() {
   );
 }
 
-export function ConfirmDialog({
-  visible,
-  title,
-  message,
-  confirmText = 'Hapus',
-  cancelText = 'Batal',
-  onConfirm,
-  onCancel,
-  isDanger = true,
-}: {
-  visible: boolean;
-  title: string;
-  message: string;
-  confirmText?: string;
-  cancelText?: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-  isDanger?: boolean;
-}) {
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }} onPress={onCancel}>
-        
-        <Pressable style={{ width: '85%', maxWidth: 400 }} onPress={(e) => e.stopPropagation()}>
-          <Brut style={{ padding: 24 }}>
-            {/* Title di tengah */}
-            <Text style={{ fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12, textAlign: 'center' }}>{title}</Text>
-            
-            {/* Message di tengah */}
-            <Text style={{ fontSize: 15, color: '#4B5563', lineHeight: 22, marginBottom: 24, textAlign: 'center' }}>{message}</Text>
-            
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Brut onPress={onCancel} style={{ flex: 1, padding: 14, alignItems: 'center' }}>
-                <Text style={{ fontWeight: '800', fontSize: 15, color: '#111' }}>{cancelText}</Text>
-              </Brut>
-              <Brut 
-                onPress={onConfirm} 
-                bg={isDanger ? '#FF9A9A' : '#FFD166'} 
-                style={{ flex: 1, padding: 14, alignItems: 'center' }}
-              >
-                <Text style={{ fontWeight: '800', fontSize: 15, color: '#111' }}>{confirmText}</Text>
-              </Brut>
-            </View>
-          </Brut>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 const s = StyleSheet.create({
   // Garis hitam hanya di atas dan kedua sisi; bagian bawah rata dengan tepi layar
   sheet: {
@@ -422,6 +403,19 @@ const s = StyleSheet.create({
   rowText: { flex: 1, fontSize: 17, fontWeight: '600', color: '#111' },
   rowRight: { color: '#6B7280', fontSize: 14 },
 
+  pickHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12 },
+  pickIcon: {
+    width: 40, height: 40, borderRadius: 8, borderWidth: 2, borderColor: '#111',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  pickName: { flex: 1, fontSize: 17, fontWeight: '600', color: '#111' },
+  pickDivider: { height: 2, backgroundColor: '#E5E7EB', marginTop: 8 },
+  pickDisabled: {
+    marginTop: 16, marginRight: 5, marginBottom: 5, paddingVertical: 15, borderRadius: 16,
+    borderWidth: 2.5, borderColor: '#9CA3AF', backgroundColor: '#EFEFEF', alignItems: 'center',
+  },
+
   editorHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   closeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   lblRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
@@ -430,6 +424,10 @@ const s = StyleSheet.create({
   input: {
     borderWidth: 2, borderColor: '#111', borderRadius: 12,
     padding: 14, fontSize: 16, backgroundColor: '#FAFAFA', color: '#111',
+  },
+  pickBox: {
+    marginTop: 16, borderWidth: 2, borderColor: '#111', borderRadius: 14,
+    backgroundColor: '#FAFAFA', paddingHorizontal: 12,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
 

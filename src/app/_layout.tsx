@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import LockScreen from '../components/LockScreen';
 import { UndoHost } from '../components/ui';
+import { ConfirmHost } from '../components/ConfirmDialog';
 
 const LOCK_AFTER_MS = 60 * 1000; // 1 menit
 
@@ -58,6 +59,8 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
       <UndoHost />
+      <UndoHost />
+      <ConfirmHost />
       {!unlocked && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]}>
           <LockScreen

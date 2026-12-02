@@ -2,21 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Linking,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text, TextInput, TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View, } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../../components/ActionSheet';
 import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
 import { addLinkTo, Collection, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
+import { confirmDialog } from '../../components/ConfirmDialog';
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -95,37 +86,30 @@ export default function CollectionScreen() {
 
   const handleBulkDelete = () => {
   if (selected.length === 0) return;
-  Alert.alert(`Hapus ${selected.length} link?`, 'Kamu bisa membatalkannya sesaat setelah dihapus.', [
-    { text: 'Batal', style: 'cancel' },
-    {
-      text: 'Hapus',
-      style: 'destructive',
-      onPress: () => {
-        const ids = selected;
-        run(`${ids.length} link dihapus`, data, () =>
-          update((d) => ({ ...d, links: d.links.filter((l) => !ids.includes(l.id)) }))
-        );
-        endSelect();
-      },
+  const ids = selected;
+  confirmDialog({
+    title: `Hapus ${ids.length} link`,
+    message: `${ids.length} link akan dihapus secara permanen. Lanjutkan?`,
+    onConfirm: () => {
+      run(`${ids.length} link dihapus`, data, () =>
+        update((d) => ({ ...d, links: d.links.filter((l) => !ids.includes(l.id)) }))
+      );
+      endSelect();
     },
-  ]);
+  });
 };
 
-  const handleDeleteSingleLink = (target: LinkItem) => {
-  Alert.alert('Hapus Link?', target.title, [
-    { text: 'Batal', style: 'cancel' },
-    {
-      text: 'Hapus',
-      style: 'destructive',
-      onPress: () =>
-        run('Link dihapus', data, () =>
-          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
-        ),
-    },
-  ]);
-};
+const handleDeleteSingleLink = (target: LinkItem) =>
+  confirmDialog({
+    title: 'Hapus link',
+    message: 'Hapus link ini secara permanen?',
+    onConfirm: () =>
+      run('Link dihapus', data, () =>
+        update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
+      ),
+  });
 
-const linkActions = (l: LinkItem): SheetAction[] => [
+  const linkActions = (l: LinkItem): SheetAction[] => [
   { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => { if (l.url) Linking.openURL(l.url); } },
   {
     icon: l.isPinned ? 'pin' : 'pin-outline',

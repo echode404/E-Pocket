@@ -2,8 +2,8 @@ import { normalizeColor, normalizeIcon } from './theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import { fetchMetadata, normalizeUrl } from './links';
+import { alertDialog } from './dialog';
+import { fetchMetadata, isValidUrl, normalizeUrl } from './links';
 
 export type Collection = { id: string; name: string; color: string; icon: string };
 export type LinkItem = {
@@ -99,10 +99,14 @@ export function sortLinks(list: LinkItem[], mode: SortMode) {
 }
 
 export async function addLinkTo(data: Data, update: Updater, raw: string, collectionId: string) {
+  if (!raw.trim()) return false;
+  if (!isValidUrl(raw)) {
+    alertDialog('URL tidak valid', 'Masukkan link http atau https yang valid.');
+    return false;
+  }
   const url = normalizeUrl(raw);
-  if (!url) return false;
   if (data.links.some((l) => l.url === url)) {
-    Alert.alert('Sudah ada', 'Link ini sudah tersimpan.');
+    alertDialog('Sudah ada', 'Link ini sudah tersimpan.');
     return false;
   }
   const m = await fetchMetadata(url);

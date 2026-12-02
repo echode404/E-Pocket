@@ -1,15 +1,12 @@
-import {
-  ActivityIndicator, Alert,
-  ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View
-} from 'react-native';
-
+import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Brut, CollectionForm, CollectionIcon, ConfirmDialog, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
+import { Brut, CollectionForm, CollectionIcon, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
 import { addLinkTo, Collection, UNSORTED, useData, usePersistedState } from '../lib/store';
+import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 type SortMode = 'newest' | 'oldest' | 'az' | 'lastSaved';
 
@@ -23,7 +20,6 @@ export default function LinksHome() {
   const [formOpen, setFormOpen] = useState(false);
   const [actionCol, setActionCol] = useState<Collection | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   
   // State untuk Sortir
   const [sortMode, setSortMode] = usePersistedState<SortMode>('home_sort', 'newest');
@@ -234,7 +230,7 @@ export default function LinksHome() {
               if (!actionCol) return;
               const linksInCol = data.links.filter(l => l.collectionId === actionCol.id);
               if (linksInCol.length === 0) {
-                Alert.alert('Kosong', 'Folder ini belum ada link untuk dibagikan.');
+                alertDialog('Kosong', 'Folder ini belum ada link untuk dibagikan.');
                 setActionCol(null);
                 return;
               }
@@ -253,7 +249,26 @@ export default function LinksHome() {
 
           {/* Tombol Hapus Permanen */}
           <TouchableOpacity 
-            onPress={() => setDeleteConfirmOpen(true)} // <--- CUKUP PANGGIL INI SAJA
+            onPress={() => {
+              if (!actionCol) return;
+              const target = actionCol;
+              const n = data.links.filter((l) => l.collectionId === target.id).length;
+              setActionCol(null);
+              setTimeout(() => {
+                confirmDialog({
+                  title: 'Hapus koleksi',
+                  message: `Koleksi ini beserta semua isinya (${n} simpanan) akan dihapus permanen. Lanjutkan?`,
+                  onConfirm: () =>
+                    run(`Koleksi "${target.name}" dihapus`, data, () =>
+                      update((d) => ({
+                        ...d,
+                        collections: d.collections.filter((col) => col.id !== target.id),
+                        links: d.links.filter((l) => l.collectionId !== target.id),
+                      }))
+                    ),
+                });
+              }, 250);
+            }}
             style={{ alignItems: 'center' }}
           >
             <View style={[styles.iconCircle, { backgroundColor: '#FF9A9A' }]}>
@@ -293,28 +308,6 @@ export default function LinksHome() {
         ))}
       </Sheet>
       {bar}
-
-      {/* Dialog Konfirmasi Hapus */}
-      <ConfirmDialog
-        visible={deleteConfirmOpen}
-        title="Hapus Koleksi?"
-        message={`Folder "${actionCol?.name}" beserta ${data.links.filter((l) => l.collectionId === actionCol?.id).length} link di dalamnya akan dihapus permanen.`}
-        onCancel={() => setDeleteConfirmOpen(false)}
-        onConfirm={() => {
-          if (actionCol) {
-            const target = actionCol;
-            run(`Koleksi "${target.name}" dihapus`, data, () =>
-              update((d) => ({
-                ...d,
-                collections: d.collections.filter((col) => col.id !== target.id),
-                links: d.links.filter((l) => l.collectionId !== target.id),
-              }))
-            );
-          }
-          setDeleteConfirmOpen(false);
-          setActionCol(null);
-        }}
-      />
 
     </SafeAreaView>
   );

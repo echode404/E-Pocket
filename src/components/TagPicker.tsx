@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Brut, Sheet } from './ui';
+import { confirmDialog } from './ConfirmDialog';
 
 type Props = {
   visible: boolean;
@@ -36,10 +37,11 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
   };
 
   const confirmDelete = (t: string) =>
-    Alert.alert(`Hapus tag "${t}"?`, 'Tag ini juga akan dilepas dari semua link yang memakainya.', [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Hapus', style: 'destructive', onPress: () => onDelete(t) },
-    ]);
+  confirmDialog({
+    title: 'Hapus tag',
+    message: `Tag "${t}" juga akan dilepas dari semua link yang memakainya. Lanjutkan?`,
+    onConfirm: () => onDelete(t),
+  });
 
   return (
     <Sheet visible={visible} onClose={onClose}>

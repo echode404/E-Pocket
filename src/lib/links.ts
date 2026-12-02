@@ -4,6 +4,12 @@ export function normalizeUrl(input: string) {
   return /^https?:\/\//i.test(t) ? t : 'https://' + t;
 }
 
+const HOST = '(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}|localhost|\\d{1,3}(?:\\.\\d{1,3}){3})';
+const URL_RE = new RegExp(`^https?:\\/\\/${HOST}(?::\\d{2,5})?(?:[/?#]\\S*)?$`, 'i');
+
+// Harus alamat web sungguhan (mis. google.com atau https://google.com/abc), bukan teks biasa
+export const isValidUrl = (raw: string) => URL_RE.test(normalizeUrl(raw));
+
 function decode(s: string) {
   return s
     .replace(/&amp;/g, '&')

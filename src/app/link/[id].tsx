@@ -1,21 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Keyboard,
-  Linking,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text, TextInput, TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { alertDialog, confirmDialog } from '../../components/ConfirmDialog';
 import TagPicker from '../../components/TagPicker';
-import { Brut, CollectionForm, CollectionIcon, CollectionPicker, ConfirmDialog, IconBtn, useUndo } from '../../components/ui';
+import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
 import { addTagTo, Collection, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
 
@@ -28,26 +18,22 @@ export default function LinkDetail() {
   const col = data.collections.find((c) => c.id === link?.collectionId);
 
   // --- STATE ---
-
   const [colFormOpen, setColFormOpen] = useState(false);
-
   const [editTitleMode, setEditTitleMode] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
-
   const [formNote, setFormNote] = useState('');
   const [formTags, setFormTags] = useState<string[]>([]);
-  
+
   // State untuk melacak kondisi form catatan
   const [noteFocused, setNoteFocused] = useState(false);
   const [noteChanged, setNoteChanged] = useState(false);
-  
+
   const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  
+
   const noteInputRef = useRef<TextInput>(null);
 
   // --- FUNGSI ---
@@ -66,7 +52,7 @@ export default function LinkDetail() {
   const handleSaveAll = () => {
     if (!link) return;
     patch({ note: formNote });
-    setNoteChanged(false); 
+    setNoteChanged(false);
     setNoteFocused(false);
     Keyboard.dismiss();
   };
@@ -94,42 +80,58 @@ export default function LinkDetail() {
   };
 
   const reload = async () => {
-  if (!link) return;
-  setBusy(true);
-  const m = await fetchMetadata(link.url);
-  setBusy(false);
+    if (!link) return;
+    setBusy(true);
+    const m = await fetchMetadata(link.url);
+    setBusy(false);
 
-  if (!m.ok) {
-    Alert.alert('Gagal memuat', 'Periksa koneksi internetmu, lalu coba lagi.');
-    return;
-  }
+    if (!m.ok) {
+      alertDialog('Gagal memuat', 'Periksa koneksi internetmu, lalu coba lagi.');
+      return;
+    }
 
-  const changes: Partial<LinkItem> = {};
-  if (!link.image && m.image) changes.image = m.image;
-  const hasChanges = Object.keys(changes).length > 0;
+    const changes: Partial<LinkItem> = {};
+    if (!link.image && m.image) changes.image = m.image;
+    const hasImage = Object.keys(changes).length > 0;
 
-  if (m.title && m.title !== link.title) {
-    Alert.alert('Judul di situs berbeda', `Judul baru:\n${m.title}\n\nGanti judul yang sekarang?`, [
-      { text: 'Pertahankan', style: 'cancel', onPress: () => { if (hasChanges) patch(changes); } },
-      { text: 'Ganti', onPress: () => patch({ ...changes, title: m.title }) },
-    ]);
-  } else if (hasChanges) {
-    patch(changes);
-  } else {
-    Alert.alert('Sudah terbaru', 'Tidak ada perubahan dari situs.');
-  }
-};
-
-  // KODE BARU (COPY INI)
-  const remove = () => {
-    setDeleteOpen(true);
+    if (m.title && m.title !== link.title) {
+      confirmDialog({
+        title: 'Judul di situs berbeda',
+        message: `Judul baru:\n${m.title}\n\nGanti judul yang sekarang?`,
+        confirmLabel: 'Ganti',
+        cancelLabel: 'Pertahankan',
+        tone: 'primary',
+        onConfirm: () => patch({ ...changes, title: m.title }),
+        onCancel: () => {
+          if (hasImage) patch(changes);
+        },
+      });
+    } else if (hasImage) {
+      patch(changes);
+    } else {
+      alertDialog('Sudah terbaru', 'Tidak ada perubahan dari situs.');
+    }
   };
 
-const addCollection = (c: Omit<Collection, 'id'>) =>
-  update((d) => ({
-    ...d,
-    collections: [...d.collections, { ...c, id: Date.now().toString() }],
-  }));
+  const remove = () => {
+    if (!link) return;
+    confirmDialog({
+      title: 'Hapus link',
+      message: 'Hapus link ini secara permanen?',
+      onConfirm: () => {
+        run('Link dihapus', data, () =>
+          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }))
+        );
+        router.back();
+      },
+    });
+  };
+
+  const addCollection = (c: Omit<Collection, 'id'>) =>
+    update((d) => ({
+      ...d,
+      collections: [...d.collections, { ...c, id: Date.now().toString() }],
+    }));
 
   // --- USEEFFECT ---
   useEffect(() => {
@@ -150,7 +152,6 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
   if (!link) return <SafeAreaView style={styles.container} />;
 
   const isTitleChanged = titleDraft.trim() !== link.title && titleDraft.trim().length > 0;
-
   const hasChanges = formNote !== (link.note || '');
 
   const actions = [
@@ -162,19 +163,23 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-        <View style={styles.imageBox}>
-          {link?.image ? (
-            <Image source={{ uri: link.image }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <View style={[styles.imageBox, !link.image && { backgroundColor: '#FFD166' }]}>
+          {link.image ? (
+            <Image
+              source={{ uri: link.image }}
+              style={{ position: 'absolute', width: '100%', height: '100%' }}
+              resizeMode="contain"
+            />
           ) : (
-            <Text style={{ fontSize: 64 }}>🔗</Text>
+            <Text style={styles.letter}>{(link.title || host(link.url)).trim().charAt(0).toUpperCase()}</Text>
           )}
           <View style={styles.back}>
             <IconBtn name="arrow-back" onPress={() => router.back()} />
           </View>
         </View>
 
-        <Brut wrap={{ marginHorizontal: 18, marginTop: -20 }} radius={24} style={{ padding: 18 }}>
+        <Brut wrap={{ marginHorizontal: 18, marginTop: -20, marginBottom: 16 }} radius={24} style={{ padding: 18 }}>
           <Text style={styles.host}>{host(link.url)}</Text>
 
           {/* --- BAGIAN EDIT JUDUL --- */}
@@ -192,9 +197,9 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
                   <Brut onPress={() => setEditTitleMode(false)} style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
                     <Text style={{ fontWeight: '700', color: '#111' }}>Batal</Text>
                   </Brut>
-                  <Brut 
-                    onPress={saveTitle} 
-                    bg={isTitleChanged ? '#FFD166' : '#E5E7EB'} 
+                  <Brut
+                    onPress={saveTitle}
+                    bg={isTitleChanged ? '#FFD166' : '#E5E7EB'}
                     style={{ paddingHorizontal: 16, paddingVertical: 8 }}
                   >
                     <Text style={{ fontWeight: '700', color: isTitleChanged ? '#111' : '#9CA3AF' }}>Simpan</Text>
@@ -204,12 +209,12 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
             ) : (
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
                 <Text style={styles.title}>{link.title}</Text>
-                <IconBtn 
-                  name="create-outline" 
+                <IconBtn
+                  name="create-outline"
                   onPress={() => {
                     setTitleDraft(link.title);
                     setEditTitleMode(true);
-                  }} 
+                  }}
                 />
               </View>
             )}
@@ -218,9 +223,9 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
           <View style={styles.metaRow}>
             <View style={styles.chip}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {col && <CollectionIcon icon={col.icon} size={18} />}
-              <Text style={{ fontWeight: '700', color: '#111' }}>{col?.name}</Text>
-            </View>
+                {col && <CollectionIcon icon={col.icon} size={18} />}
+                <Text style={{ fontWeight: '700', color: '#111' }}>{col?.name}</Text>
+              </View>
             </View>
             <Text style={styles.date}>
               {new Date(link.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -288,14 +293,14 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
           {/* --- BAGIAN CATATAN DENGAN LOGIKA BARU --- */}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 22, marginBottom: 10 }}>
             <Text style={[styles.label, { marginTop: 0, marginBottom: 0 }]}>CATATAN</Text>
-            
+
             {/* TOMBOL DINAMIS: Batal (saat fokus), Perbarui (saat ada perubahan) */}
             {noteFocused && (
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Brut onPress={handleCancelNote} style={{ paddingHorizontal: 14, paddingVertical: 6 }}>
                   <Text style={{ fontWeight: '800', fontSize: 13, color: '#111' }}>Batal</Text>
                 </Brut>
-                
+
                 {hasChanges && (
                   <Brut onPress={handleSaveAll} bg="#FFD166" style={{ paddingHorizontal: 14, paddingVertical: 6 }}>
                     <Text style={{ fontWeight: '800', fontSize: 13, color: '#111' }}>Perbarui</Text>
@@ -304,26 +309,19 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
               </View>
             )}
           </View>
-          
+
           <TextInput
             ref={noteInputRef}
             style={[styles.note, noteFocused && { borderColor: '#FFD166' }]}
             placeholder="Ketuk untuk menambahkan catatan..."
             value={formNote}
-            onChangeText={(text) => { 
-              setFormNote(text); 
-              // Cek apakah teks berbeda dengan aslinya
-              setNoteChanged(text !== (link.note || '')); 
+            onChangeText={(text) => {
+              setFormNote(text);
+              setNoteChanged(text !== (link.note || ''));
             }}
             onFocus={() => setNoteFocused(true)}
-            onBlur={() => {
-              // Jika user klik di luar form, kita biarkan saja tombolnya, 
-              // atau kita bisa setNoteFocused(false) jika ingin tombol hilang.
-              // Untuk UX yang kamu minta, kita biarkan fokus tetap di catatan sampai Batal/Perbarui diklik.
-            }}
             multiline
           />
-
         </Brut>
       </ScrollView>
 
@@ -342,16 +340,18 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
       <CollectionPicker
         visible={moveOpen}
         title="Pindahkan ke koleksi"
-        collections={data.collections} // <-- Kirim semua folder
-        currentId={link.collectionId} // <-- Kirim ID folder saat ini
+        collections={data.collections}
+        currentId={link.collectionId}
         onPick={(to) => {
           patch({ collectionId: to });
           setMoveOpen(false);
-          Alert.alert('Berhasil dipindahkan', 'Link sudah dipindahkan ke koleksi yang dipilih.');
+          alertDialog('Berhasil dipindahkan', 'Link sudah dipindahkan ke koleksi yang dipilih.');
         }}
         onClose={() => setMoveOpen(false)}
-        onAddNew={() => {setMoveOpen(false);setTimeout(() => setColFormOpen(true), 250);}}
-
+        onAddNew={() => {
+          setMoveOpen(false);
+          setTimeout(() => setColFormOpen(true), 250);
+        }}
       />
 
       <CollectionForm
@@ -362,28 +362,14 @@ const addCollection = (c: Omit<Collection, 'id'>) =>
         }}
         onSave={addCollection}
       />
-      
-      <ConfirmDialog
-        visible={deleteOpen}
-        title="Hapus link?"
-        message={link.title}
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          run('Link dihapus', data, () =>
-            update((d) => ({ ...d, links: d.links.filter((l) => l.id !== id) }))
-          );
-          setDeleteOpen(false);
-          router.back();
-        }}
-      />
-
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAFAFA' },
-  imageBox: { height: 300, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  imageBox: { flex: 1, minHeight: 170, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  letter: { fontSize: 72, fontWeight: '800', color: '#111' },
   back: { position: 'absolute', top: 12, left: 18 },
   host: { fontSize: 15, fontWeight: '700', color: '#111' },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#111' },
@@ -412,8 +398,8 @@ const styles = StyleSheet.create({
     padding: 14, minHeight: 100, fontSize: 15, textAlignVertical: 'top',
   },
   tagChip: {
-  flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FF9A9A',
-  borderWidth: 2, borderColor: '#111', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6,
-},
-tagChipText: { fontWeight: '800', color: '#111' },
+    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FF9A9A',
+    borderWidth: 2, borderColor: '#111', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6,
+  },
+  tagChipText: { fontWeight: '800', color: '#111' },
 });
