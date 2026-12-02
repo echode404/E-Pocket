@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { alertDialog } from './dialog';
 import { fetchMetadata, isValidUrl, normalizeUrl } from './links';
+import { Linking } from 'react-native';
 
 export type Collection = { id: string; name: string; color: string; icon: string };
 export type LinkItem = {
@@ -17,6 +18,8 @@ export type LinkItem = {
   createdAt: number;
   seen: boolean;
   isPinned?: boolean; // <-- TAMBAHKAN INI
+  openCount?: number;    // berapa kali dibuka dari aplikasi
+  lastOpenedAt?: number; // kapan terakhir dibuka
 };
 export type Data = { collections: Collection[]; links: LinkItem[]; tags?: string[] };
 export type Updater = (fn: (d: Data) => Data) => Promise<void>;
@@ -200,4 +203,17 @@ export function subscribeUndo(fn: (u: UndoItem | null) => void) {
   return () => {
     undoListeners.delete(fn);
   };
+}
+
+// Buka link di browser sekaligus mencatat riwayat bukanya (untuk "Link yang sering dibuka")
+export function openLinkTracked(update: Updater, link: LinkItem) {
+  update((d) => ({
+    ...d,
+    links: d.links.map((l) =>
+      l.id === link.id ? { ...l, openCount: (l.openCount ?? 0) + 1, lastOpenedAt: Date.now() } : l
+    ),
+  }));
+  Linking.openURL(link.url).catch(() =>
+    alertDialog('Tidak bisa membuka link', 'Periksa alamat link-nya, lalu coba lagi.')
+  );
 }

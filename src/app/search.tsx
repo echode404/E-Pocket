@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import { Brut, CollectionIcon, EditCollectionForm, useUndo } from '../components/ui';
 import { TAG_COLORS } from '../lib/theme';
-import { Collection, host, LinkItem, UNSORTED, useData } from '../lib/store';
+import { Collection, host, LinkItem, openLinkTracked, UNSORTED, useData } from '../lib/store';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -237,7 +237,7 @@ const deleteCol = (c: Collection) =>
 
   /* --- isi menu tekan lama (menu dari bawah) --- */
   const linkActions = (l: LinkItem): SheetAction[] => [
-  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => Linking.openURL(l.url) },
+  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
   { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas Pin' : 'Sematkan', tone: 'pin', onPress: () => togglePin(l) },
   { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => Share.share({ message: `${l.title}\n${l.url}` }) },
   { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteLink(l) },

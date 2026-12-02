@@ -7,7 +7,7 @@ import { alertDialog, confirmDialog } from '../../components/ConfirmDialog';
 import TagPicker from '../../components/TagPicker';
 import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
-import { addTagTo, Collection, host, LinkItem, listTags, removeTagEverywhere, useData } from '../../lib/store';
+import { addTagTo, Collection, host, LinkItem, listTags, openLinkTracked, removeTagEverywhere, useData } from '../../lib/store';
 
 export default function LinkDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -233,7 +233,7 @@ export default function LinkDetail() {
           </View>
 
           <Brut
-            onPress={() => Linking.openURL(link.url)}
+            onPress={() => openLinkTracked(update, link)}
             bg="#FFD166"
             wrap={{ marginTop: 16 }}
             style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}

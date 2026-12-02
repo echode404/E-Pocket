@@ -4,11 +4,14 @@ export function normalizeUrl(input: string) {
   return /^https?:\/\//i.test(t) ? t : 'https://' + t;
 }
 
-const HOST = '(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}|localhost|\\d{1,3}(?:\\.\\d{1,3}){3})';
+// Domain sungguhan (a.b, www.a.com, id.shp.ee), alamat IP, atau localhost
+const IPV4 = '(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)';
+const HOST =
+  `(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,59})|localhost|${IPV4})`;
 const URL_RE = new RegExp(`^https?:\\/\\/${HOST}(?::\\d{2,5})?(?:[/?#]\\S*)?$`, 'i');
 
-// Harus alamat web sungguhan (mis. google.com atau https://google.com/abc), bukan teks biasa
-export const isValidUrl = (raw: string) => URL_RE.test(normalizeUrl(raw));
+// Wajib diawali http:// atau https:// (tidak dilengkapi otomatis), seperti aplikasi contoh
+export const isValidUrl = (raw: string) => URL_RE.test(raw.trim());
 
 function decode(s: string) {
   return s

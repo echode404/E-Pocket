@@ -1,14 +1,40 @@
-import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Keyboard, useWindowDimensions, ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brut, CollectionForm, CollectionIcon, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
-import { addLinkTo, Collection, UNSORTED, useData, usePersistedState } from '../lib/store';
+import { host, LinkItem, openLinkTracked, addLinkTo, Collection, UNSORTED, useData, usePersistedState } from '../lib/store';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 type SortMode = 'newest' | 'oldest' | 'az' | 'lastSaved';
+
+const MAX_FREQUENT = 10; // maksimal link yang ditampilkan
+const MIN_OPENS = 1;     // minimal berapa kali dibuka agar masuk daftar
+const FREQ_GAP = 10;
+
+// Kartu kecil: hanya bisa diketuk (langsung buka link), tanpa tekan lama
+function MiniLinkCard({ link, width, onPress }: { link: LinkItem; width: number; onPress: () => void }) {
+  const letter = (link.title || host(link.url)).trim().charAt(0).toUpperCase();
+  return (
+    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={{ width }}>
+      <Brut radius={12}>
+        <View style={[styles.miniThumb, { backgroundColor: link.image ? '#fff' : '#FFD166' }]}>
+          {link.image ? (
+            <Image source={{ uri: link.image }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+          ) : (
+            <Text style={styles.miniLetter}>{letter}</Text>
+          )}
+        </View>
+        <View style={{ padding: 8 }}>
+          <Text style={styles.miniTitle} numberOfLines={2}>{link.title}</Text>
+          <Text style={styles.miniHost} numberOfLines={1}>{host(link.url)}</Text>
+        </View>
+      </Brut>
+    </TouchableOpacity>
+  );
+}
 
 export default function LinksHome() {
   const router = useRouter();
@@ -28,6 +54,16 @@ export default function LinksHome() {
   const waiting = data.links.filter((l) => l.collectionId === UNSORTED).length;
   const open = (id: string) => router.push({ pathname: '/collection/[id]', params: { id } });
 
+  const { width } = useWindowDimensions();
+  // 3,5 kartu muat di layar: 3 penuh + setengah kartu keempat sebagai petunjuk bisa digeser
+  const cardW = Math.floor((width - 40 - FREQ_GAP * 3) / 3.5);
+
+  // Paling baru dibuka ada di depan
+  const frequent = data.links
+    .filter((l) => (l.openCount ?? 0) >= MIN_OPENS && !!l.lastOpenedAt)
+    .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
+    .slice(0, MAX_FREQUENT);
+
   const paste = async () => {
   const text = await Clipboard.getStringAsync();
   if (text) {
@@ -37,11 +73,15 @@ export default function LinksHome() {
   };
 
   const quickSave = async () => {
-    setBusy(true);
-    const ok = await addLinkTo(data, update, url, UNSORTED);
-    setBusy(false);
-    if (ok) setUrl('');
-  };
+  setBusy(true);
+  const ok = await addLinkTo(data, update, url, UNSORTED);
+  setBusy(false);
+  if (ok) {
+    setUrl('');
+    Keyboard.dismiss();
+    open(UNSORTED);
+  }
+};
 
   const addCollection = (c: Omit<Collection, 'id'>) =>
     update((d) => ({ ...d, collections: [...d.collections, { ...c, id: Date.now().toString() }] }));
@@ -154,7 +194,23 @@ export default function LinksHome() {
             {busy ? <ActivityIndicator color="#111" /> : <Ionicons name="add" size={34} color="#111" />}
           </Brut>
         </View>
-
+        
+        {frequent.length > 0 && (
+          <View style={{ marginTop: 22 }}>
+            <Text style={styles.freqTitle}>Link yang sering dibuka</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: FREQ_GAP, paddingRight: 20 }}
+            >
+              {frequent.map((l) => (
+                <MiniLinkCard key={l.id} link={l} width={cardW} onPress={() => openLinkTracked(update, l)} />
+              ))}
+            </ScrollView>
+          </View>
+        )}
+        
         {waiting > 0 && (
           <Brut onPress={() => open(UNSORTED)} bg="#E8F8F2" wrap={{ marginTop: 10 }} style={styles.banner}>
             <View style={styles.bell}>
@@ -346,4 +402,13 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12, textAlign: 'center' },
   iconCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFD166', borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   actionText: { fontSize: 14, fontWeight: '700', color: '#111' },
+
+  freqTitle: { fontSize: 17, fontWeight: '800', color: '#111', marginBottom: 12 },
+miniThumb: {
+  height: 60, alignItems: 'center', justifyContent: 'center',
+  borderBottomWidth: 2, borderBottomColor: '#111',
+},
+miniLetter: { fontSize: 26, fontWeight: '800', color: '#111' },
+miniTitle: { fontSize: 12, fontWeight: '700', color: '#111', lineHeight: 16, minHeight: 32 },
+miniHost: { fontSize: 10, color: '#6B7280', marginTop: 4 },
 });

@@ -6,7 +6,7 @@ import { ActivityIndicator, Image, Linking, ScrollView, Share, StyleSheet, Text,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../../components/ActionSheet';
 import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
-import { addLinkTo, Collection, host, LinkItem, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
+import { addLinkTo, Collection, host, LinkItem, openLinkTracked, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 import { confirmDialog } from '../../components/ConfirmDialog';
 
 export default function CollectionScreen() {
@@ -110,7 +110,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
   });
 
   const linkActions = (l: LinkItem): SheetAction[] => [
-  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => { if (l.url) Linking.openURL(l.url); } },
+  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
   {
     icon: l.isPinned ? 'pin' : 'pin-outline',
     label: l.isPinned ? 'Lepas Pin' : 'Sematkan',
