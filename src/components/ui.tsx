@@ -62,6 +62,41 @@ export function CollectionIcon({ icon, size = 24 }: { icon: string; size?: numbe
   return <Ionicons name={normalizeIcon(icon)} size={size} color="#111" />;
 }
 
+// Tombol tempel (paste) kuning: dipakai di beranda dan di form tambah link supaya tampilannya sama persis
+export function PasteButton({ onPress }: { onPress: () => void }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} hitSlop={8} style={s.pasteBtn}>
+      <Ionicons name="clipboard-outline" size={20} color="#111" />
+    </TouchableOpacity>
+  );
+}
+
+// Kartu koleksi berbentuk map (ada tab warna di atas), ringkas berbentuk persegi panjang.
+// Tinggi badan kartu tetap, jadi semua kartu sama besar.
+export function FolderCard({
+  col, count, hasNew, onPress, onLongPress,
+}: {
+  col: Collection; count: number; hasNew?: boolean; onPress?: () => void; onLongPress?: () => void;
+}) {
+  return (
+    <View style={{ paddingTop: 12 }}>
+      <View style={[s.folderTab, { backgroundColor: col.color }]} />
+      <Brut onPress={onPress} onLongPress={onLongPress} style={s.folderBody}>
+        <View style={s.folderTop}>
+          <View style={[s.folderIcon, { backgroundColor: col.color }]}>
+            <CollectionIcon icon={col.icon} size={22} />
+          </View>
+          <View style={s.folderMeta}>
+            <Text style={s.folderCount}>{count} simpanan</Text>
+            {hasNew && <Text style={s.folderBadge}>BARU</Text>}
+          </View>
+        </View>
+        <Text style={s.folderName} numberOfLines={1}>{col.name}</Text>
+      </Brut>
+    </View>
+  );
+}
+
 function useKeyboardHeight() {
   const [h, setH] = useState(0);
   useEffect(() => {
@@ -389,6 +424,27 @@ export function UndoHost() {
 }
 
 const s = StyleSheet.create({
+  pasteBtn: {
+    padding: 6, backgroundColor: '#FFD166', borderRadius: 8, borderWidth: 1.5, borderColor: '#111',
+  },
+  folderTab: {
+    position: 'absolute', top: 0, left: 14, width: 64, height: 24,
+    borderTopLeftRadius: 10, borderTopRightRadius: 10, borderWidth: 2.5, borderColor: '#111',
+  },
+  folderBody: { height: 96, padding: 10, justifyContent: 'space-between' },
+  folderTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  folderIcon: {
+    width: 40, height: 40, borderRadius: 8, borderWidth: 2.5, borderColor: '#111',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  folderMeta: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
+  folderCount: { fontSize: 12, color: '#4B5563' },
+  folderBadge: {
+    fontSize: 11, fontWeight: '800', color: '#111', backgroundColor: '#FFD166',
+    paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden',
+  },
+  folderName: { fontSize: 16, lineHeight: 20, fontWeight: '800', color: '#111' },
+
   // Garis hitam hanya di atas dan kedua sisi; bagian bawah rata dengan tepi layar
   sheet: {
     backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28,

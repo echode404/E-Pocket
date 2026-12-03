@@ -4,11 +4,17 @@ import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Brut, CollectionForm, CollectionIcon, EditCollectionForm, IconBtn, Sheet, useUndo } from '../components/ui';
-import { host, LinkItem, openLinkTracked, addLinkTo, Collection, UNSORTED, useData, usePersistedState } from '../lib/store';
+import { Brut, CollectionForm, EditCollectionForm, FolderCard, IconBtn, PasteButton, Sheet, useUndo } from '../components/ui';
+import { addCollectionTo, addLinkTo, Collection, collectionCreatedAt, host, LinkItem, openLinkTracked, UNSORTED, useData, usePersistedState } from '../lib/store';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
-type SortMode = 'newest' | 'oldest' | 'az' | 'lastSaved';
+type CollectionSort = 'newest' | 'oldest' | 'az' | 'lastSaved';
+type LinkSort = 'frequent' | 'recent';
+
+const LINK_SORT_LABEL: Record<LinkSort, string> = {
+  frequent: 'Sering Dibuka',
+  recent: 'Baru Dibuka',
+};
 
 const MAX_FREQUENT = 10; // maksimal link yang ditampilkan
 const MIN_OPENS = 1;     // minimal berapa kali dibuka agar masuk daftar
@@ -47,9 +53,10 @@ export default function LinksHome() {
   const [actionCol, setActionCol] = useState<Collection | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   
-  // State untuk Sortir
-  const [sortMode, setSortMode] = usePersistedState<SortMode>('home_sort', 'newest');
+  // Sortir koleksi dan sortir daftar link yang pernah dibuka (keduanya diingat)
+  const [sortMode, setSortMode] = usePersistedState<CollectionSort>('home_sort', 'newest');
   const [sortOpen, setSortOpen] = useState(false);
+  const [linkSort, setLinkSort] = usePersistedState<LinkSort>('home_link_sort', 'frequent');
 
   const waiting = data.links.filter((l) => l.collectionId === UNSORTED).length;
   const open = (id: string) => router.push({ pathname: '/collection/[id]', params: { id } });
@@ -58,10 +65,13 @@ export default function LinksHome() {
   // 3,5 kartu muat di layar: 3 penuh + setengah kartu keempat sebagai petunjuk bisa digeser
   const cardW = Math.floor((width - 40 - FREQ_GAP * 3) / 3.5);
 
-  // Paling baru dibuka ada di depan
+  // "Sering Dibuka": paling banyak dibuka dulu. "Baru Dibuka": paling baru dibuka dulu.
+  const byOpenCount = (a: LinkItem, b: LinkItem) =>
+    (b.openCount ?? 0) - (a.openCount ?? 0) || (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0);
+  const byLastOpened = (a: LinkItem, b: LinkItem) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0);
   const frequent = data.links
     .filter((l) => (l.openCount ?? 0) >= MIN_OPENS && !!l.lastOpenedAt)
-    .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
+    .sort(linkSort === 'frequent' ? byOpenCount : byLastOpened)
     .slice(0, MAX_FREQUENT);
 
   const paste = async () => {
@@ -83,8 +93,7 @@ export default function LinksHome() {
   }
 };
 
-  const addCollection = (c: Omit<Collection, 'id'>) =>
-    update((d) => ({ ...d, collections: [...d.collections, { ...c, id: Date.now().toString() }] }));
+  const addCollection = (c: Omit<Collection, 'id'>) => update((d) => addCollectionTo(d, c));
 
   const updateCollection = (c: Omit<Collection, 'id'>) => {
     if (!actionCol) return;
@@ -112,8 +121,8 @@ export default function LinksHome() {
 
     if (sortMode === 'lastSaved') return getLatestLinkTime(b.id) - getLatestLinkTime(a.id);
     
-    const timeA = parseInt(a.id) || 0;
-    const timeB = parseInt(b.id) || 0;
+    const timeA = collectionCreatedAt(a);
+    const timeB = collectionCreatedAt(b);
     return sortMode === 'newest' ? timeB - timeA : timeA - timeB;
   });
 
@@ -129,7 +138,7 @@ export default function LinksHome() {
       >
         <View style={styles.topRow}>
           <IconBtn
-            name="home-outline" // <-- Logo Home Baru
+            name="home-outline"
             onPress={() => router.dismissAll()}
           />
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -141,7 +150,7 @@ export default function LinksHome() {
         <Text style={styles.headline}>Simpan sekarang.{'\n'}Temukan kapan saja.</Text>
 
         <View style={styles.pasteRow}>
-          {/* Kotak Input Manual (Tanpa TouchableOpacity dari Brut) */}
+          {/* Kotak input manual (tanpa TouchableOpacity dari Brut supaya fokus keyboard tidak hilang) */}
           <View style={{ 
             flex: 1, 
             flexDirection: 'row', 
@@ -163,7 +172,7 @@ export default function LinksHome() {
           }}>
             <Text style={{ fontSize: 20, fontWeight: '800', color: '#111', marginRight: 8 }}>#</Text>
               <TextInput
-              ref={inputRef} // <-- TAMBAHKAN BARIS INI
+              ref={inputRef}
               style={{ flex: 1, fontSize: 15 }}
               placeholder="Tempel link untuk simpan cepat"
               value={url}
@@ -173,23 +182,10 @@ export default function LinksHome() {
               keyboardType="url"
               blurOnSubmit={false} 
             />
-            {/* KODE BARU: Tombol Paste Kuning Anti-Hilang Fokus */}
-            <TouchableOpacity
-              onPress={paste}
-              activeOpacity={0.7}
-              style={{
-                padding: 6,
-                backgroundColor: '#FFD166',
-                borderRadius: 8,
-                borderWidth: 1.5,
-                borderColor: '#111',
-              }}
-            >
-            <Ionicons name="clipboard-outline" size={20} color="#111" />
-            </TouchableOpacity>
+            <PasteButton onPress={paste} />
           </View>
           
-          {/* Tombol Plus Tetap Sama */}
+          {/* Tombol tambah */}
           <Brut onPress={quickSave} bg="#FFD166" style={styles.plus}>
             {busy ? <ActivityIndicator color="#111" /> : <Ionicons name="add" size={34} color="#111" />}
           </Brut>
@@ -197,7 +193,15 @@ export default function LinksHome() {
         
         {frequent.length > 0 && (
           <View style={{ marginTop: 22 }}>
-            <Text style={styles.freqTitle}>Link yang sering dibuka</Text>
+            <TouchableOpacity
+              onPress={() => setLinkSort(linkSort === 'frequent' ? 'recent' : 'frequent')}
+              activeOpacity={0.7}
+              hitSlop={8}
+              style={styles.freqHeader}
+            >
+              <Text style={styles.freqTitle}>{LINK_SORT_LABEL[linkSort]}</Text>
+              <Ionicons name="swap-vertical" size={18} color="#111" />
+            </TouchableOpacity>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -244,18 +248,13 @@ export default function LinksHome() {
             const hasNew = items.some((l) => !l.seen);
             return (
               <View key={c.id} style={styles.cell}>
-                <Brut onPress={() => open(c.id)} onLongPress={c.id === UNSORTED ? undefined : () => setActionCol(c)} style={styles.card}>
-                  <View style={styles.cardTop}>
-                    <View style={[styles.iconBox, { backgroundColor: c.color }]}>
-                      <CollectionIcon icon={c.icon} size={26} />
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                      <Text style={styles.count}>{items.length} simpanan</Text>
-                      {hasNew && <Text style={styles.badge}>BARU</Text>}
-                    </View>
-                  </View>
-                  <Text style={styles.cardName} numberOfLines={2}>{c.name}</Text>
-                </Brut>
+                <FolderCard
+                  col={c}
+                  count={items.length}
+                  hasNew={hasNew}
+                  onPress={() => open(c.id)}
+                  onLongPress={c.id === UNSORTED ? undefined : () => setActionCol(c)}
+                />
               </View>
             );
           })}
@@ -355,7 +354,7 @@ export default function LinksHome() {
         ].map((opt) => (
           <TouchableOpacity 
             key={opt.id} 
-            onPress={() => { setSortMode(opt.id as SortMode); setSortOpen(false); }}
+            onPress={() => { setSortMode(opt.id as CollectionSort); setSortOpen(false); }}
             style={{ paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#E5E7EB', flexDirection: 'row', justifyContent: 'space-between' }}
           >
             <Text style={{ fontSize: 16, fontWeight: '600', color: '#111' }}>{opt.label}</Text>
@@ -374,8 +373,6 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', justifyContent: 'space-between' },
   headline: { fontSize: 36, fontWeight: '800', color: '#111', marginTop: 28, lineHeight: 44 },
   pasteRow: { flexDirection: 'row', gap: 10, marginTop: 24, alignItems: 'flex-start' },
-  pasteBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, height: 58 },
-  hash: { fontSize: 22, fontWeight: '800', color: '#111' },
   plus: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   bell: {
@@ -387,23 +384,12 @@ const styles = StyleSheet.create({
   section: { fontSize: 22, fontWeight: '800', color: '#111', marginTop: 28, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
   cell: { width: '50%', padding: 6 },
-  card: { padding: 12, height: 150, justifyContent: 'space-between' },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between' },
-  iconBox: {
-    width: 48, height: 48, borderRadius: 10, borderWidth: 2.5, borderColor: '#111',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  count: { fontSize: 12, color: '#4B5563' },
-  badge: {
-    fontSize: 11, fontWeight: '800', color: '#111', backgroundColor: '#FFD166',
-    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, overflow: 'hidden',
-  },
-  cardName: { fontSize: 17, fontWeight: '800', color: '#111' },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12, textAlign: 'center' },
   iconCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#FFD166', borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
   actionText: { fontSize: 14, fontWeight: '700', color: '#111' },
 
-  freqTitle: { fontSize: 17, fontWeight: '800', color: '#111', marginBottom: 12 },
+  freqHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 12 },
+  freqTitle: { fontSize: 17, fontWeight: '800', color: '#111' },
 miniThumb: {
   height: 60, alignItems: 'center', justifyContent: 'center',
   borderBottomWidth: 2, borderBottomColor: '#111',

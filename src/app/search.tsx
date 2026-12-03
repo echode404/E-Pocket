@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useMemo, useState } from 'react';
-import { Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View, } from 'react-native';
+import { Image, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
-import { Brut, CollectionIcon, EditCollectionForm, useUndo } from '../components/ui';
+import { Brut, CollectionIcon, EditCollectionForm, FolderCard, useUndo } from '../components/ui';
 import { TAG_COLORS } from '../lib/theme';
 import { Collection, host, LinkItem, openLinkTracked, UNSORTED, useData } from '../lib/store';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
@@ -85,21 +85,8 @@ function LinkCardView({ link, col, imageH = 130 }: { link: LinkItem; col?: Colle
   );
 }
 
-function CollectionCardView({ col, count }: { col: Collection; count: number }) {
-  return (
-    <View style={{ paddingTop: 12 }}>
-      <View style={[st.tab, { backgroundColor: col.color }]} />
-      <Brut style={st.colCard}>
-        <View style={st.cardTop}>
-          <View style={[st.iconBox, { backgroundColor: col.color }]}>
-            <CollectionIcon icon={col.icon} size={26} />
-          </View>
-          <Text style={st.count}>{count} simpanan</Text>
-        </View>
-        <Text style={st.colName} numberOfLines={2}>{col.name}</Text>
-      </Brut>
-    </View>
-  );
+function CollectionCardView({ col, count, hasNew }: { col: Collection; count: number; hasNew: boolean }) {
+  return <FolderCard col={col} count={count} hasNew={hasNew} />;
 }
 
 function CollectionRow({ col, count }: { col: Collection; count: number }) {
@@ -168,6 +155,7 @@ export default function SearchScreen() {
   const q = query.trim().toLowerCase();
   const colOf = (id: string) => data.collections.find((c) => c.id === id);
   const countIn = (id: string) => data.links.filter((l) => l.collectionId === id).length;
+  const hasNewIn = (id: string) => data.links.some((l) => l.collectionId === id && !l.seen);
   const newest = useMemo(() => [...data.links].sort((a, b) => b.createdAt - a.createdAt), [data.links]);
   const pinned = newest.filter((l) => l.isPinned);
   // Sama seperti beranda: "Belum Diurutkan" hanya tampil kalau ada isinya
@@ -278,7 +266,7 @@ const colActions = (c: Collection): SheetAction[] => {
             onPress={() => openCol(c.id)}
             onLongPress={() => setSheet({ title: c.name, actions: colActions(c) })}
           >
-            <CollectionCardView col={c} count={countIn(c.id)} />
+            <CollectionCardView col={c} count={countIn(c.id)} hasNew={hasNewIn(c.id)} />
           </Card>
         </View>
       ))}
@@ -503,18 +491,10 @@ const st = StyleSheet.create({
   empty: { alignItems: 'center', marginTop: 60, gap: 14 },
   emptyText: { fontSize: 17, fontWeight: '600', color: '#9CA3AF', textAlign: 'center' },
 
-  tab: {
-    position: 'absolute', top: 0, left: 14, width: 70, height: 24,
-    borderTopLeftRadius: 10, borderTopRightRadius: 10, borderWidth: 2.5, borderColor: '#111',
-  },
-  colCard: { padding: 12, minHeight: 120, justifyContent: 'space-between' },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between' },
   iconBox: {
     width: 48, height: 48, borderRadius: 10, borderWidth: 2.5, borderColor: '#111',
     alignItems: 'center', justifyContent: 'center',
   },
-  count: { fontSize: 12, color: '#4B5563' },
-  colName: { fontSize: 17, fontWeight: '800', color: '#111' },
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 },
   rowName: { fontSize: 17, fontWeight: '800', color: '#111' },
   rowCount: { fontSize: 14, color: '#4B5563', marginTop: 2 },
@@ -523,8 +503,9 @@ const st = StyleSheet.create({
   letter: { fontSize: 44, fontWeight: '800', color: '#111' },
   pill: { position: 'absolute', left: 10, bottom: 10, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   pillText: { fontSize: 13, fontWeight: '800', color: '#111' },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#111' },
-  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
+  // Tinggi judul dikunci dua baris supaya semua kartu sama besar, walau judulnya hanya satu baris
+  cardTitle: { fontSize: 15, lineHeight: 20, height: 40, fontWeight: '700', color: '#111' },
+  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, height: 20 },
   dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#D1D5DB' },
   site: { flex: 1, fontSize: 13, color: '#4B5563' },
   pinBadge: {

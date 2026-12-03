@@ -1,12 +1,18 @@
-import { normalizeColor, normalizeIcon } from './theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import { useEffect, useState } from 'react';
+import { Linking } from 'react-native';
 import { alertDialog } from './dialog';
 import { fetchMetadata, isValidUrl, normalizeUrl } from './links';
-import { Linking } from 'react-native';
+import { normalizeColor, normalizeIcon } from './theme';
 
-export type Collection = { id: string; name: string; color: string; icon: string };
+export type Collection = {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  createdAt?: number; // koleksi lama belum punya; lihat collectionCreatedAt()
+};
 export type LinkItem = {
   id: string;
   url: string;
@@ -17,7 +23,7 @@ export type LinkItem = {
   note: string;
   createdAt: number;
   seen: boolean;
-  isPinned?: boolean; // <-- TAMBAHKAN INI
+  isPinned?: boolean;
   openCount?: number;    // berapa kali dibuka dari aplikasi
   lastOpenedAt?: number; // kapan terakhir dibuka
 };
@@ -34,63 +40,140 @@ export const SORT_LABELS: Record<SortMode, string> = {
 };
 
 const KEY = 'epocket_v2';
+const LEGACY_KEY = 'epocket_links';
 
 const DEFAULT_COL: Collection = { id: UNSORTED, name: 'Belum Diurutkan', color: '#D9DDE3', icon: 'folder-outline' };
+const EMPTY: Data = { collections: [DEFAULT_COL], links: [] };
 
 export const host = (url: string) =>
   url.replace(/^https?:\/\//i, '').replace(/^www\./, '').split('/')[0];
 
-export async function loadData(): Promise<Data> {
+// ID unik (UUID). Menggantikan Date.now() yang bisa bentrok di milidetik yang sama.
+export const newId = () => Crypto.randomUUID();
+
+// Waktu pembuatan koleksi. Koleksi lama memakai ID berupa angka Date.now().
+export const collectionCreatedAt = (c: Collection) => c.createdAt ?? (parseInt(c.id, 10) || 0);
+
+/* ---------- Baca dan tulis penyimpanan ---------- */
+
+function sanitize(raw: Partial<Data>): Data {
+  const collections = (Array.isArray(raw.collections) ? raw.collections : []).map((c) => ({
+    ...c,
+    icon: normalizeIcon(c.icon ?? ''),
+    color: normalizeColor(c.color ?? DEFAULT_COL.color),
+  }));
+  if (!collections.some((c) => c.id === UNSORTED)) collections.unshift(DEFAULT_COL);
+  const links = (Array.isArray(raw.links) ? raw.links : []).map((l) => ({
+    ...l,
+    tags: Array.isArray(l.tags) ? l.tags : [],
+    note: l.note ?? '',
+  }));
+  return { ...raw, collections, links };
+}
+
+// Kegagalan membaca storage dilempar ke atas (bukan diganti data kosong),
+// supaya data asli tidak tertimpa data kosong pada penyimpanan berikutnya.
+async function loadData(): Promise<Data> {
   const raw = await AsyncStorage.getItem(KEY);
   if (raw) {
-    const d: Data = JSON.parse(raw);
-    d.collections = d.collections.map((c) => ({ ...c, icon: normalizeIcon(c.icon), color: normalizeColor(c.color) }));
-    if (!d.collections.some((c) => c.id === UNSORTED)) d.collections.unshift(DEFAULT_COL);
-    return d;
+    try {
+      return sanitize(JSON.parse(raw));
+    } catch {
+      // JSON rusak: simpan salinannya dulu, baru mulai dari data kosong
+      await AsyncStorage.setItem(`${KEY}_corrupt_${Date.now()}`, raw);
+      return EMPTY;
+    }
   }
-  const old = await AsyncStorage.getItem('epocket_links');
-  const oldLinks = old ? JSON.parse(old) : [];
-  return {
+
+  // Migrasi dari versi lama, lalu langsung disimpan ke kunci baru
+  const old = await AsyncStorage.getItem(LEGACY_KEY);
+  if (!old) return EMPTY;
+  let oldLinks: any[] = [];
+  try {
+    const parsed = JSON.parse(old);
+    if (Array.isArray(parsed)) oldLinks = parsed;
+  } catch {}
+  const migrated = sanitize({
     collections: [DEFAULT_COL],
-    links: oldLinks.map((l: any) => ({
-      ...l, collectionId: UNSORTED, tags: [], note: '', seen: true,
-    })),
-  };
+    links: oldLinks.map((l) => ({ ...l, collectionId: UNSORTED, tags: [], note: '', seen: true })),
+  });
+  await AsyncStorage.setItem(KEY, JSON.stringify(migrated));
+  return migrated;
 }
 
-export async function saveData(d: Data) {
-  await AsyncStorage.setItem(KEY, JSON.stringify(d));
+// Penulisan diantre satu per satu supaya urutannya selalu sama dengan urutan perubahan
+let writeChain: Promise<void> = Promise.resolve();
+export function saveData(d: Data): Promise<void> {
+  writeChain = writeChain.catch(() => {}).then(() => AsyncStorage.setItem(KEY, JSON.stringify(d)));
+  return writeChain;
 }
+
+/* ---------- Data bersama untuk semua layar ---------- */
+
+let cache: Data | null = null;
+let loading: Promise<Data> | null = null;
+const dataListeners = new Set<(d: Data) => void>();
+
+const publish = (d: Data) => {
+  cache = d;
+  dataListeners.forEach((fn) => fn(d));
+};
+
+function ensureLoaded(): Promise<Data> {
+  if (cache) return Promise.resolve(cache);
+  if (!loading) {
+    loading = loadData()
+      .then((d) => {
+        cache = d;
+        return d;
+      })
+      .finally(() => {
+        loading = null;
+      });
+  }
+  return loading;
+}
+
+const saveFailed = () => alertDialog('Gagal menyimpan', 'Perubahan belum tersimpan. Coba lagi.');
+
+export const updateData: Updater = async (fn) => {
+  let base = cache;
+  if (!base) {
+    try {
+      await ensureLoaded();
+    } catch {
+      alertDialog('Gagal memuat data', 'Data tidak bisa dibaca. Tutup aplikasi lalu buka lagi.');
+      return;
+    }
+    base = cache; // baca ulang setelah menunggu, supaya tidak memakai data yang sudah usang
+  }
+  if (!base) return;
+  const next = fn(base);
+  publish(next);
+  await saveData(next).catch(saveFailed);
+};
 
 export function useData() {
-  const [data, setData] = useState<Data>({ collections: [DEFAULT_COL], links: [] });
-  const ref = useRef(data);
-
-  const reload = useCallback(() => {
-    loadData().then((d) => {
-      ref.current = d;
-      setData(d);
-    });
-  }, []);
-
-  useFocusEffect(reload);
+  const [data, setData] = useState<Data>(cache ?? EMPTY);
 
   useEffect(() => {
-    restoreListeners.add(reload);
+    let alive = true;
+    dataListeners.add(setData);
+    ensureLoaded()
+      .then((d) => {
+        if (alive) setData(cache ?? d);
+      })
+      .catch(() => {});
     return () => {
-      restoreListeners.delete(reload);
+      alive = false;
+      dataListeners.delete(setData);
     };
-  }, [reload]);
+  }, []);
 
-  const update: Updater = async (fn) => {
-    const next = fn(ref.current);
-    ref.current = next;
-    setData(next);
-    await saveData(next);
-  };
-
-  return { data, update };
+  return { data, update: updateData };
 }
+
+/* ---------- Fungsi bantu data ---------- */
 
 export function sortLinks(list: LinkItem[], mode: SortMode) {
   const a = [...list];
@@ -114,7 +197,7 @@ export async function addLinkTo(data: Data, update: Updater, raw: string, collec
   }
   const m = await fetchMetadata(url);
   const item: LinkItem = {
-    id: Date.now().toString(),
+    id: newId(),
     url,
     title: m.title,
     image: m.image,
@@ -128,19 +211,34 @@ export async function addLinkTo(data: Data, update: Updater, raw: string, collec
   return true;
 }
 
+// Satu-satunya tempat koleksi baru dibuat (dipakai beranda, detail koleksi, dan detail link)
+export const addCollectionTo = (d: Data, c: Omit<Collection, 'id' | 'createdAt'>): Data => ({
+  ...d,
+  collections: [...d.collections, { ...c, id: newId(), createdAt: Date.now() }],
+});
+
 // Menyimpan pilihan (mis. urutan sortir) supaya tidak kembali ke bawaan saat aplikasi dibuka lagi
 export function usePersistedState<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial);
 
   useEffect(() => {
-    AsyncStorage.getItem('pref_' + key).then((v) => {
-      if (v) setValue(JSON.parse(v));
-    });
+    let alive = true;
+    AsyncStorage.getItem('pref_' + key)
+      .then((v) => {
+        if (!v || !alive) return;
+        try {
+          setValue(JSON.parse(v));
+        } catch {}
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [key]);
 
   const set = (v: T) => {
     setValue(v);
-    AsyncStorage.setItem('pref_' + key, JSON.stringify(v));
+    AsyncStorage.setItem('pref_' + key, JSON.stringify(v)).catch(() => {});
   };
   return [value, set] as const;
 }
@@ -170,17 +268,17 @@ export const removeTagEverywhere = (d: Data, name: string): Data => ({
   links: d.links.map((l) => ({ ...l, tags: l.tags.filter((t) => t !== name) })),
 });
 
-// --- Urungkan (undo) global: dipakai lintas layar ---
+/* ---------- Urungkan (undo) global: dipakai lintas layar ---------- */
+
 export type UndoItem = { message: string; snapshot: Data };
 
-const restoreListeners = new Set<() => void>();
 const undoListeners = new Set<(u: UndoItem | null) => void>();
 let undoItem: UndoItem | null = null;
 let undoTimer: ReturnType<typeof setTimeout> | null = null;
 
 export async function restoreData(d: Data) {
-  await saveData(d);
-  restoreListeners.forEach((fn) => fn());
+  publish(d);
+  await saveData(d).catch(saveFailed);
 }
 
 export function clearUndo() {
@@ -205,7 +303,7 @@ export function subscribeUndo(fn: (u: UndoItem | null) => void) {
   };
 }
 
-// Buka link di browser sekaligus mencatat riwayat bukanya (untuk "Link yang sering dibuka")
+// Buka link di browser sekaligus mencatat riwayat bukanya (untuk "Sering Dibuka" / "Baru Dibuka")
 export function openLinkTracked(update: Updater, link: LinkItem) {
   update((d) => ({
     ...d,

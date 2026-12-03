@@ -1,15 +1,13 @@
-// konfirmasi keluar aplikasi
-import { useCallback } from 'react';
-import { BackHandler } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback } from 'react';
+import { BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
 export default function Home() {
-
   const router = useRouter();
 
-    useFocusEffect(
+  // Tombol Back di beranda meminta konfirmasi sebelum keluar aplikasi
+  useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
         confirmDialog({
@@ -22,10 +20,8 @@ export default function Home() {
         return true;
       };
 
-      // PERUBAHAN DI SINI: Simpan listener ke dalam variabel
       const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
 
-      // PERUBAHAN DI SINI: Gunakan subscription.remove()
       return () => subscription.remove();
     }, [])
   );

@@ -59,7 +59,6 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
       <UndoHost />
-      <UndoHost />
       <ConfirmHost />
       {!unlocked && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF' }]}>

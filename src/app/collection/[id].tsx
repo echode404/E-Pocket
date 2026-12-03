@@ -2,11 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View, } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../../components/ActionSheet';
-import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, Sheet, useUndo } from '../../components/ui';
-import { addLinkTo, Collection, host, LinkItem, openLinkTracked, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
+import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, PasteButton, Sheet, useUndo } from '../../components/ui';
+import { addCollectionTo, addLinkTo, Collection, host, LinkItem, openLinkTracked, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 import { confirmDialog } from '../../components/ConfirmDialog';
 
 export default function CollectionScreen() {
@@ -23,20 +23,19 @@ export default function CollectionScreen() {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   
-  // State untuk Mode Pilih (Gambar 5)
+  // Mode pilih
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [moveOpen, setMoveOpen] = useState(false);
   const [colFormOpen, setColFormOpen] = useState(false);
-  const addCollection = (c: Omit<Collection, 'id'>) =>
-  update((d) => ({ ...d, collections: [...d.collections, { ...c, id: Date.now().toString() }] }));
-  
-  // State untuk Long Press Link (Gambar 2)
+  const addCollection = (c: Omit<Collection, 'id'>) => update((d) => addCollectionTo(d, c));
+
+  // Link yang sedang ditekan lama (menu aksi)
   const [longPressLink, setLongPressLink] = useState<LinkItem | null>(null);
 
   const items = sortLinks(data.links.filter((l) => l.collectionId === id), sort);
   
-  // --- TAMBAHKAN INI UNTUK MEMISAHKAN PIN & SIMPANAN ---
+  // Pisahkan link yang disematkan dari simpanan biasa
   const pinnedItems = items.filter(l => l.isPinned);
   const normalItems = items.filter(l => !l.isPinned);
   
@@ -69,8 +68,8 @@ export default function CollectionScreen() {
   };
 
   const pasteFromClipboard = async () => {
-  const text = await Clipboard.getStringAsync();
-    if (text) setUrl(text);
+    const text = await Clipboard.getStringAsync();
+    if (text) setUrl(text.trim());
   };
 
   const shareAll = () =>
@@ -122,6 +121,41 @@ const handleDeleteSingleLink = (target: LinkItem) =>
   { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => handleDeleteSingleLink(l) },
 ];
 
+  // Satu kartu link. Dipakai bagian "disematkan" dan "simpanan" supaya ukurannya selalu sama.
+  const renderCard = (l: LinkItem) => {
+    const picked = selected.includes(l.id);
+    return (
+      <View key={l.id} style={styles.cell}>
+        <Brut
+          bg={picked ? '#FFD166' : '#fff'}
+          onPress={() => (selecting ? toggle(l.id) : router.push({ pathname: '/link/[id]', params: { id: l.id } }))}
+          onLongPress={() => { if (!selecting) setLongPressLink(l); }}
+        >
+          <View style={styles.thumbBox}>
+            {l.image ? (
+              <Image source={{ uri: l.image }} style={styles.thumb} resizeMode="contain" />
+            ) : (
+              <Ionicons name="link-outline" size={40} color="#111" />
+            )}
+            {!l.seen && <Text style={styles.badge}>BARU</Text>}
+            {l.isPinned && (
+              <View style={styles.pinBadge}>
+                <Ionicons name="pin" size={14} color="#111" />
+              </View>
+            )}
+            {selecting && (
+              <Ionicons name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={26} color="#111" style={styles.check} />
+            )}
+          </View>
+          <View style={styles.cardInfo}>
+            <Text style={styles.cardTitle} numberOfLines={2}>{l.title}</Text>
+            <Text style={styles.cardHost} numberOfLines={1}>{host(l.url)}</Text>
+          </View>
+        </Brut>
+      </View>
+    );
+  };
+
   if (!col) return <SafeAreaView style={styles.container} />;
 
   return (
@@ -141,8 +175,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
         )}
       </View>
 
-      {/* Barisan Tombol Mode Pilih (Gambar 5) */}
-      {/* Barisan Tombol Mode Pilih */}
+      {/* Barisan tombol mode pilih */}
       {selecting && (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 12, gap: 6 }}>
           
@@ -186,79 +219,16 @@ const handleDeleteSingleLink = (target: LinkItem) =>
       )}
 
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 140 }}>
-                {/* --- BAGIAN DISEMATKAN (PINNED) --- */}
         {pinnedItems.length > 0 && (
           <>
             <Text style={styles.section}>DISEMATKAN ({pinnedItems.length})</Text>
-            <View style={styles.grid}>
-              {pinnedItems.map((l) => {
-                const picked = selected.includes(l.id);
-                return (
-                  <View key={l.id} style={styles.cell}>
-                    <Brut
-                      bg={picked ? '#FFD166' : '#fff'}
-                      onPress={() => selecting ? toggle(l.id) : router.push({ pathname: '/link/[id]', params: { id: l.id } })}
-                      onLongPress={() => { if (!selecting) setLongPressLink(l); }}
-                    >
-                      <View style={styles.thumbBox}>
-                        {l.image ? (
-                          <Image source={{ uri: l.image }} style={styles.thumb} resizeMode="contain" />
-                        ) : (
-                          <Ionicons name="link-outline" size={40} color="#111" />
-                        )}
-                        {!l.seen && <Text style={styles.badge}>BARU</Text>}
-                        <View style={styles.pinBadge}>
-                          <Ionicons name="pin" size={14} color="#111" />
-                        </View>
-                        {selecting && (
-                          <Ionicons name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={26} color="#111" style={styles.check} />
-                        )}
-                      </View>
-                      <View style={{ padding: 10 }}>
-                        <Text style={styles.cardTitle} numberOfLines={2}>{l.title}</Text>
-                        <Text style={styles.cardHost} numberOfLines={1}>{host(l.url)}</Text>
-                      </View>
-                    </Brut>
-                  </View>
-                );
-              })}
-            </View>
+            <View style={styles.grid}>{pinnedItems.map(renderCard)}</View>
           </>
         )}
 
-        {/* --- BAGIAN SIMPANAN BIASA --- */}
         <Text style={styles.section}>SIMPANAN ({normalItems.length})</Text>
         {normalItems.length === 0 && <Text style={styles.empty}>Belum ada link di sini.</Text>}
-        <View style={styles.grid}>
-          {normalItems.map((l) => {
-            const picked = selected.includes(l.id);
-            return (
-              <View key={l.id} style={styles.cell}>
-                <Brut
-                  bg={picked ? '#FFD166' : '#fff'}
-                  onPress={() => selecting ? toggle(l.id) : router.push({ pathname: '/link/[id]', params: { id: l.id } })}
-                  onLongPress={() => { if (!selecting) setLongPressLink(l); }}
-                >
-                  <View style={styles.thumbBox}>
-                    {l.image ? (
-                      <Image source={{ uri: l.image }} style={styles.thumb} resizeMode="contain" />
-                    ) : (
-                      <Ionicons name="link-outline" size={40} color="#111" />
-                    )}
-                    {!l.seen && <Text style={styles.badge}>BARU</Text>}
-                    {selecting && (
-                      <Ionicons name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={26} color="#111" style={styles.check} />
-                    )}
-                  </View>
-                  <View style={{ padding: 10 }}>
-                    <Text style={styles.cardTitle} numberOfLines={2}>{l.title}</Text>
-                    <Text style={styles.cardHost} numberOfLines={1}>{host(l.url)}</Text>
-                  </View>
-                </Brut>
-              </View>
-            );
-          })}
-        </View>
+        <View style={styles.grid}>{normalItems.map(renderCard)}</View>
       </ScrollView>
 
       {/* Modal Menu Titik Tiga */}
@@ -275,7 +245,6 @@ const handleDeleteSingleLink = (target: LinkItem) =>
           right={SORT_LABELS[sort]}
           onPress={() => later(() => setSortOpen(true))}
         />
-        {/* Menu Hapus Koleksi sudah dihilangkan sesuai revisi */}
       </Sheet>
 
       {/* Modal Sortir */}
@@ -290,7 +259,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
               setSort(m);
               setSortOpen(false);
             }}
-            hideArrow={true} // <--- TAMBAHKAN INI
+            hideArrow
           />
         ))}
       </Sheet>
@@ -298,18 +267,9 @@ const handleDeleteSingleLink = (target: LinkItem) =>
       {/* Modal Tambah Link */}
       <Sheet visible={addOpen} onClose={() => setAddOpen(false)}>
         <Text style={styles.sheetTitle}>Tambah link ke {col.name}</Text>
-        {/* KODE BARU: Kotak Input dengan Tombol Paste */}
-        <View style={{ 
-          flexDirection: 'row', 
-          alignItems: 'center', 
-          borderWidth: 2, 
-          borderColor: '#111', 
-          borderRadius: 12, 
-          backgroundColor: '#FAFAFA', 
-          paddingHorizontal: 12 
-        }}>
+        <View style={styles.urlBox}>
           <TextInput
-            style={{ flex: 1, paddingVertical: 12, fontSize: 16 }}
+            style={styles.urlInput}
             placeholder="Tempel link di sini"
             value={url}
             onChangeText={setUrl}
@@ -317,9 +277,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
             autoCorrect={false}
             keyboardType="url"
           />
-          <TouchableOpacity onPress={pasteFromClipboard} hitSlop={10}>
-            <Ionicons name="clipboard-outline" size={24} color="#111" />
-          </TouchableOpacity>
+          <PasteButton onPress={pasteFromClipboard} />
         </View>
         <Brut onPress={saveUrl} bg="#FFD166" wrap={{ marginTop: 16 }} style={{ padding: 14, alignItems: 'center' }}>
           {busy ? <ActivityIndicator color="#111" /> : <Text style={styles.barText}>Simpan</Text>}
@@ -386,13 +344,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFD166', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, overflow: 'hidden',
   },
   check: { position: 'absolute', top: 8, right: 8, backgroundColor: '#fff', borderRadius: 13 },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: '#111' },
+  // Tinggi judul dikunci dua baris supaya semua kartu sama besar, walau judulnya hanya satu baris
+  cardInfo: { padding: 10 },
+  cardTitle: { fontSize: 14, lineHeight: 18, height: 36, fontWeight: '700', color: '#111' },
   cardHost: { fontSize: 12, color: '#6B7280', marginTop: 4 },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: '#111', marginBottom: 12 },
-  input: {
-    borderWidth: 2, borderColor: '#111', borderRadius: 12,
-    padding: 12, fontSize: 16, backgroundColor: '#FAFAFA',
+  urlBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 2, borderColor: '#111',
+    borderRadius: 12, backgroundColor: '#FAFAFA', paddingHorizontal: 12,
   },
+  urlInput: { flex: 1, paddingVertical: 12, fontSize: 16 },
   barText: { fontWeight: '800', fontSize: 16, color: '#111' },
     pinBadge: {
     position: 'absolute', top: 0, right: 0, backgroundColor: '#FFD166',

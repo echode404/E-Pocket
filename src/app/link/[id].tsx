@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, Linking, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alertDialog, confirmDialog } from '../../components/ConfirmDialog';
 import TagPicker from '../../components/TagPicker';
 import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
-import { addTagTo, Collection, host, LinkItem, listTags, openLinkTracked, removeTagEverywhere, useData } from '../../lib/store';
+import { addCollectionTo, addTagTo, Collection, host, LinkItem, listTags, openLinkTracked, removeTagEverywhere, useData } from '../../lib/store';
 
 export default function LinkDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,14 +22,10 @@ export default function LinkDetail() {
   const [editTitleMode, setEditTitleMode] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [formNote, setFormNote] = useState('');
-  const [formTags, setFormTags] = useState<string[]>([]);
 
   // State untuk melacak kondisi form catatan
   const [noteFocused, setNoteFocused] = useState(false);
-  const [noteChanged, setNoteChanged] = useState(false);
 
-  const [tagOpen, setTagOpen] = useState(false);
-  const [tagDraft, setTagDraft] = useState('');
   const [moveOpen, setMoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
@@ -48,11 +44,10 @@ export default function LinkDetail() {
     setEditTitleMode(false);
   };
 
-  // Fungsi Simpan Catatan & Tag
+  // Simpan catatan
   const handleSaveAll = () => {
     if (!link) return;
     patch({ note: formNote });
-    setNoteChanged(false);
     setNoteFocused(false);
     Keyboard.dismiss();
   };
@@ -61,22 +56,8 @@ export default function LinkDetail() {
   const handleCancelNote = () => {
     if (!link) return;
     setFormNote(link.note || '');
-    setNoteChanged(false);
     setNoteFocused(false);
     Keyboard.dismiss();
-  };
-
-  const addTagDraft = () => {
-    const t = tagDraft.trim().replace(/^#/, '');
-    if (t && !formTags.includes(t)) {
-      setFormTags([...formTags, t]);
-    }
-    setTagDraft('');
-    setTagOpen(false);
-  };
-
-  const removeTagDraft = (tagToRemove: string) => {
-    setFormTags(formTags.filter((t) => t !== tagToRemove));
   };
 
   const reload = async () => {
@@ -127,18 +108,13 @@ export default function LinkDetail() {
     });
   };
 
-  const addCollection = (c: Omit<Collection, 'id'>) =>
-    update((d) => ({
-      ...d,
-      collections: [...d.collections, { ...c, id: Date.now().toString() }],
-    }));
+  const addCollection = (c: Omit<Collection, 'id'>) => update((d) => addCollectionTo(d, c));
 
   // --- USEEFFECT ---
   useEffect(() => {
     if (link) {
       setTitleDraft(link.title);
       setFormNote(link.note || '');
-      setNoteChanged(false);
       setNoteFocused(false);
       setEditTitleMode(false);
     }
@@ -315,10 +291,7 @@ export default function LinkDetail() {
             style={[styles.note, noteFocused && { borderColor: '#FFD166' }]}
             placeholder="Ketuk untuk menambahkan catatan..."
             value={formNote}
-            onChangeText={(text) => {
-              setFormNote(text);
-              setNoteChanged(text !== (link.note || ''));
-            }}
+            onChangeText={setFormNote}
             onFocus={() => setNoteFocused(true)}
             multiline
           />
@@ -373,10 +346,6 @@ const styles = StyleSheet.create({
   back: { position: 'absolute', top: 12, left: 18 },
   host: { fontSize: 15, fontWeight: '700', color: '#111' },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#111' },
-  input: {
-    borderWidth: 2, borderColor: '#111', borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, backgroundColor: '#FAFAFA',
-  },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
   chip: { borderWidth: 2, borderColor: '#111', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
   date: { color: '#6B7280', fontSize: 14 },
@@ -391,8 +360,6 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 12, fontWeight: '700', color: '#111' },
   label: { fontSize: 13, fontWeight: '800', color: '#111', marginTop: 22, marginBottom: 10 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' },
-  tag: { backgroundColor: '#DBEAFE', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
-  tagText: { fontWeight: '700', color: '#1E3A8A' },
   note: {
     borderWidth: 2.5, borderColor: '#111', borderRadius: 14, backgroundColor: '#FFF7E6',
     padding: 14, minHeight: 100, fontSize: 15, textAlignVertical: 'top',
