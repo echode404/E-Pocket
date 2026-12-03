@@ -12,8 +12,8 @@ type CollectionSort = 'newest' | 'oldest' | 'az' | 'lastSaved';
 type LinkSort = 'frequent' | 'recent';
 
 const LINK_SORT_LABEL: Record<LinkSort, string> = {
-  frequent: 'Sering Dibuka',
-  recent: 'Baru Dibuka',
+  frequent: 'Link Sering Dibuka',
+  recent: 'Link Baru Dibuka',
 };
 
 const MAX_FREQUENT = 10; // maksimal link yang ditampilkan
