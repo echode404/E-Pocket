@@ -48,7 +48,7 @@ export default function LinkDetail() {
   // Simpan catatan
   const handleSaveAll = () => {
     if (!link) return;
-    patch({ note: formNote });
+    patch({ note: formNote });   
     setNoteFocused(false);
     Keyboard.dismiss();
   };
@@ -201,12 +201,12 @@ export default function LinkDetail() {
             <View style={styles.chip}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {col && (
-                  <View style={[styles.chipIcon, { backgroundColor: col.color }]}>
-                    <CollectionIcon icon={col.icon} size={16} />
+                  <View style={[styles.chipDot, { backgroundColor: col.color }]}>
+                    <CollectionIcon icon={col.icon} size={11} />
                   </View>
-                )}
-                <Text style={{ fontWeight: '700', color: '#111' }}>{col?.name}</Text>
-              </View>
+                  )}
+                <Text style={styles.chipText}>{col?.name}</Text>
+              </View> 
             </View>
             <Text style={styles.date}>
               {new Date(link.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -352,11 +352,12 @@ const styles = StyleSheet.create({
   host: { fontSize: 15, fontWeight: '700', color: '#111' },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#111' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
-  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 20, paddingLeft: 6, paddingRight: 14, paddingVertical: 4 },
-  chipIcon: {
-    width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: '#111',
-    alignItems: 'center', justifyContent: 'center',
+  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 2 },
+  chipDot: {
+  width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: '#111',
+  alignItems: 'center', justifyContent: 'center',
   },
+  chipText: { fontSize: 14, fontWeight: '700', color: '#111' },
   date: { color: '#6B7280', fontSize: 14 },
   openTitle: { fontSize: 20, fontWeight: '800', color: '#111' },
   openSub: { fontSize: 14, color: '#4B3F00', marginTop: 2 },
