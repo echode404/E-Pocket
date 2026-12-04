@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
   host: { fontSize: 15, fontWeight: '700', color: '#111' },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#111' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
-  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 2 },
+  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   chipDot: {
   width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: '#111',
   alignItems: 'center', justifyContent: 'center',

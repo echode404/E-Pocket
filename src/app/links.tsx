@@ -151,28 +151,10 @@ export default function LinksHome() {
         <Text style={styles.headline}>Simpan sekarang.{'\n'}Temukan kapan saja.</Text>
 
         <View style={styles.pasteRow}>
-          {/* Kotak input manual (tanpa TouchableOpacity dari Brut supaya fokus keyboard tidak hilang) */}
-          <View style={{ 
-            flex: 1, 
-            flexDirection: 'row', 
-            alignItems: 'center', 
-            paddingHorizontal: 12, 
-            height: 58,
-            backgroundColor: '#fff',
-            borderWidth: 2.5,
-            borderColor: '#111',
-            borderRadius: 16,
-            // Efek shadow ala Brut
-            shadowColor: '#111',
-            shadowOffset: { width: 4, height: 4 },
-            shadowOpacity: 1,
-            shadowRadius: 0,
-            elevation: 4,
-            marginBottom: 4,
-            marginRight: 4,
-          }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: '#111', marginRight: 8 }}>#</Text>
-              <TextInput
+          {/* Kotak input. Brut tanpa onPress hanya View biasa, jadi fokus keyboard tidak hilang */}
+          <Brut wrap={{ flex: 1 }} style={styles.pasteBox}>
+            <Text style={styles.hash}>#</Text>
+            <TextInput
               ref={inputRef}
               style={{ flex: 1, fontSize: 15 }}
               placeholder="Tempel link untuk simpan cepat"
@@ -181,10 +163,10 @@ export default function LinksHome() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
-              blurOnSubmit={false} 
+              blurOnSubmit={false}
             />
             <PasteButton onPress={paste} />
-          </View>
+          </Brut>
           
           {/* Tombol tambah */}
           <Brut onPress={quickSave} bg="#FFD166" style={styles.plus}>
@@ -219,18 +201,18 @@ export default function LinksHome() {
         {waiting > 0 && (
           <Brut onPress={() => open(UNSORTED)} bg="#E8F8F2" wrap={{ marginTop: 10 }} style={styles.banner}>
             <View style={styles.bell}>
-              <Ionicons name="notifications-outline" size={26} color="#111" />
+              <Ionicons name="notifications-outline" size={20} color="#111" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.bannerTitle}>{waiting} simpanan menunggu diurutkan</Text>
               <Text style={styles.bannerSub}>Tinjau sekarang</Text>
             </View>
-            <Ionicons name="chevron-forward" size={22} color="#111" />
+            <Ionicons name="chevron-forward" size={18} color="#111" />
           </Brut>
         )}
 
         {/* HEADER KOLEKSI & TOMBOL SORTIR */}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, marginBottom: 12 }}>
           <Text style={[styles.section, { marginTop: 0, marginBottom: 0 }]}>Koleksiku</Text>
           <TouchableOpacity onPress={() => setSortOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Text style={{ fontWeight: '700', color: '#111' }}>
@@ -367,13 +349,15 @@ const styles = StyleSheet.create({
   headline: { fontSize: 36, fontWeight: '800', color: '#111', marginTop: 28, lineHeight: 44 },
   pasteRow: { flexDirection: 'row', gap: 10, marginTop: 24, alignItems: 'flex-start' },
   plus: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  pasteBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 58 },
+  hash: { fontSize: 20, fontWeight: '800', color: '#111', marginRight: 2 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10 },
   bell: {
-    width: 48, height: 48, borderRadius: 12, backgroundColor: '#8FE3CF',
-    borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+  width: 36, height: 36, borderRadius: 10, backgroundColor: '#8FE3CF',
+  borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
   },
-  bannerTitle: { fontSize: 16, fontWeight: '800', color: '#111' },
-  bannerSub: { fontSize: 14, color: '#4B5563', marginTop: 2 },
+  bannerTitle: { fontSize: 14, fontWeight: '800', color: '#111' },
+  bannerSub: { fontSize: 12, color: '#4B5563', marginTop: 1 },
   section: { fontSize: 22, fontWeight: '800', color: '#111', marginTop: 28, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6 },
   cell: { width: '50%', padding: 6 },
