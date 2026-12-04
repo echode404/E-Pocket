@@ -1,35 +1,59 @@
-import { useEffect, useState } from 'react';
+/**
+ * LockScreen.tsx: LAYAR PASSWORD
+ *
+ * Muncul saat aplikasi dibuka dan setiap kali aplikasi kembali dari background setelah lebih dari 1 menit
+ * (batasnya LOCK_AFTER_MS di app/_layout.tsx).
+ *
+ * Catatan keamanan: ini mengunci TAMPILAN aplikasi. Data link di HP tidak dienkripsi.
+ */
+
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 
+// hasPassword: false = pertama kali pakai (tampilkan form buat password); true = form masukkan password.
+// onUnlock: dipanggil saat password benar / password baru berhasil dibuat.
 type Props = { hasPassword: boolean; onUnlock: () => void };
 
 // Setelah 5 kali salah, login dikunci sementara: 30 dtk, lalu berlipat ganda setiap salah lagi (maks. 15 menit).
 // Hitungan disimpan di SecureStore, jadi menutup dan membuka aplikasi tidak mengulang dari nol.
+// FREE_TRIES   = berapa kali boleh salah sebelum dikunci sementara
+// BASE_LOCK_MS = lama kunci yang pertama (30 detik)
+// MAX_LOCK_MS  = lama kunci maksimal (15 menit)
 const FREE_TRIES = 5;
 const BASE_LOCK_MS = 30 * 1000;
 const MAX_LOCK_MS = 15 * 60 * 1000;
 
+// Membaca angka dari penyimpanan aman (SecureStore). Mengembalikan 0 kalau belum ada.
 async function readNumber(key: string) {
   const n = Number(await SecureStore.getItemAsync(key));
   return Number.isFinite(n) ? n : 0;
 }
 
+// Password TIDAK disimpan. Yang disimpan hanya hash SHA-256 dari (salt + password) di SecureStore.
+// Salt = teks acak unik yang dibuat saat password dibuat.
 async function hashPassword(password: string, salt: string) {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, salt + password);
 }
 
+// Layar kunci. Dipasang di app/_layout.tsx sebagai lapisan yang menutupi seluruh aplikasi.
 export default function LockScreen({ hasPassword, onUnlock }: Props) {
+  // State isi kolom, pesan error, dan pembatasan percobaan:
+  //   lockedUntil = jam (ms) sampai kapan login dikunci; now = jam sekarang (diperbarui tiap detik saat dikunci).
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [lockedUntil, setLockedUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const working = useRef(false); // mencegah dua pengecekan password berjalan bersamaan
 
+  // remaining = sisa detik terkunci; locked = true selama masih dalam masa kunci.
   const remaining = Math.max(0, Math.ceil((lockedUntil - now) / 1000));
   const locked = remaining > 0;
 
+  // Saat layar kunci muncul, cek apakah masih ada masa kunci dari percobaan salah sebelumnya
+  // (supaya menutup lalu membuka aplikasi tidak menghapus hukumannya).
   useEffect(() => {
     readNumber('pw_lock_until').then((t) => {
       setLockedUntil(t);
@@ -44,6 +68,7 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
     return () => clearInterval(id);
   }, [locked]);
 
+  // Pertama kali pakai: membuat password. Syarat: minimal 6 karakter dan konfirmasi harus sama.
   const handleCreate = async () => {
     if (password.length < 6) return setError('Password minimal 6 karakter');
     if (password !== confirm) return setError('Konfirmasi password tidak sama');
@@ -54,8 +79,10 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
     onUnlock();
   };
 
-  const handleLogin = async () => {
-    if (locked) return;
+  // Mengecek password yang diketik.
+  // Benar -> hitungan salah direset lalu aplikasi dibuka.
+  // Salah -> hitungan salah bertambah. Setelah FREE_TRIES kali salah, login dikunci dengan waktu yang makin lama.
+  const checkPassword = async () => {
     const salt = await SecureStore.getItemAsync('pw_salt');
     const saved = await SecureStore.getItemAsync('pw_hash');
     if (!salt || !saved) return setError('Data password tidak ditemukan');
@@ -82,7 +109,20 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
     }
   };
 
+  // Pembungkus checkPassword: memastikan hanya SATU pengecekan berjalan pada satu waktu
+  // (mencegah dua ketukan cepat dihitung sebagai satu percobaan).
+  const handleLogin = async () => {
+    if (locked || working.current) return;
+    working.current = true;
+    try {
+      await checkPassword();
+    } finally {
+      working.current = false;
+    }
+  };
+
   return (
+    // Isi layar: judul, kolom password, pesan, dan tombol.
     <View style={styles.container}>
       <Text style={styles.title}>E-Pocket</Text>
       <Text style={styles.subtitle}>
@@ -98,6 +138,7 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
         value={password}
         onChangeText={(t) => { setPassword(t); setError(''); }}
       />
+      {/* Kolom "Ulangi password" hanya muncul saat membuat password pertama. */}
       {!hasPassword && (
         <TextInput
           style={styles.input}
@@ -108,6 +149,7 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
         />
       )}
 
+      {/* Pesan di bawah kolom: hitung mundur kalau dikunci, kalau tidak pesan error biasa. */}
       {locked ? (
         <Text style={styles.error}>{`Terlalu banyak percobaan. Coba lagi dalam ${remaining} detik.`}</Text>
       ) : error ? (
@@ -125,6 +167,7 @@ export default function LockScreen({ hasPassword, onUnlock }: Props) {
   );
 }
 
+// GAYA layar kunci (warna tombol utama: backgroundColor di `button`).
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF', justifyContent: 'center', padding: 32 },
   title: { fontSize: 32, fontWeight: '700', color: '#1F2937', textAlign: 'center' },

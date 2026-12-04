@@ -10,20 +10,29 @@ import { addCollectionTo, addLinkTo, Collection, host, LinkItem, openLinkTracked
 import { confirmDialog } from '../../components/ConfirmDialog';
 import { shareCollection, shareLink, shareLinks } from '../../lib/share';
 
+// DETAIL KOLEKSI (rute /collection/<id>): menampilkan semua link di satu folder.
+// Fitur: urutkan, tambah link, mode pilih (bagikan / pindah / hapus banyak link), tekan lama sebuah link.
 export default function CollectionScreen() {
+  // id = id koleksi dari alamat halaman. col = koleksinya.
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data, update } = useData();
-  const { run } = useUndo(update);
+  const { run } = useUndo();
   const col = data.collections.find((c) => c.id === id);
 
+  // State:
+  //   sort     = urutan link (diingat untuk tiap koleksi)
+  //   menu     = menu titik tiga tampil
+  //   sortOpen = menu Urutkan tampil
+  //   addOpen  = form Tambah link tampil
+  //   url/busy = isi form Tambah link / sedang menyimpan
   const [sort, setSort] = usePersistedState<SortMode>('col_sort_' + id, 'newest');
   const [menu, setMenu] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  
+
   // Mode pilih
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -34,31 +43,38 @@ export default function CollectionScreen() {
   // Link yang sedang ditekan lama (menu aksi)
   const [longPressLink, setLongPressLink] = useState<LinkItem | null>(null);
 
+  // items = link di koleksi ini, sudah diurutkan sesuai pilihan.
   const items = sortLinks(data.links.filter((l) => l.collectionId === id), sort);
-  
+
   // Pisahkan link yang disematkan dari simpanan biasa
   const pinnedItems = items.filter(l => l.isPinned);
   const normalItems = items.filter(l => !l.isPinned);
-  
+
+  // Menutup menu titik tiga lalu menjalankan aksinya 250 ms kemudian (menunggu animasi tutup selesai).
   const later = (fn: () => void) => {
     setMenu(false);
     setTimeout(fn, 250);
   };
-  
+
+  // Keluar dari mode pilih dan mengosongkan pilihan.
   const endSelect = () => {
     setSelecting(false);
     setSelected([]);
   };
-  
+
+  // Memilih / membatalkan pilihan satu link (mode pilih).
   const toggle = (lid: string) =>
     setSelected((s) => (s.includes(lid) ? s.filter((x) => x !== lid) : [...s, lid]));
 
+  // Memilih semua link; kalau semuanya sudah terpilih, mengosongkan pilihan (tombol Semua / Reset).
   const selectAll = () => {
     if (selected.length === items.length) setSelected([]);
     else setSelected(items.map(l => l.id));
   };
 
+  // Tombol Simpan di form Tambah link: ambil judul dan gambar, simpan di koleksi ini, lalu tutup form.
   const saveUrl = async () => {
+    if (busy) return; // abaikan ketukan kedua saat link masih diproses
     setBusy(true);
     const ok = await addLinkTo(data, update, url, id);
     setBusy(false);
@@ -68,54 +84,59 @@ export default function CollectionScreen() {
     }
   };
 
+  // Tombol paste kuning di form Tambah link.
   const pasteFromClipboard = async () => {
     const text = await Clipboard.getStringAsync();
     if (text) setUrl(text.trim());
   };
 
+  // Menu "Bagikan koleksi" (format teks di lib/share.ts).
   const shareAll = () => {
     if (col) shareCollection(col, items);
   };
 
+  // Tombol Bagikan di mode pilih: membagikan link yang dipilih.
   const handleBulkShare = () => shareLinks(items.filter((l) => selected.includes(l.id)));
 
+  // Hapus semua link yang dipilih (ada konfirmasi dan bisa di-undo)
   const handleBulkDelete = () => {
-  if (selected.length === 0) return;
-  const ids = selected;
-  confirmDialog({
-    title: `Hapus ${ids.length} link`,
-    message: `${ids.length} link akan dihapus secara permanen. Lanjutkan?`,
-    onConfirm: () => {
-      run(`${ids.length} link dihapus`, data, () =>
-        update((d) => ({ ...d, links: d.links.filter((l) => !ids.includes(l.id)) }))
-      );
-      endSelect();
-    },
-  });
-};
+    if (selected.length === 0) return;
+    const ids = selected;
+    confirmDialog({
+      title: `Hapus ${ids.length} link`,
+      message: `${ids.length} link akan dihapus secara permanen. Lanjutkan?`,
+      onConfirm: () => {
+        run(`${ids.length} link dihapus`, data, () =>
+          update((d) => ({ ...d, links: d.links.filter((l) => !ids.includes(l.id)) }))
+        );
+        endSelect();
+      },
+    });
+  };
 
-const handleDeleteSingleLink = (target: LinkItem) =>
-  confirmDialog({
-    title: 'Hapus link',
-    message: 'Hapus link ini secara permanen?',
-    onConfirm: () =>
-      run('Link dihapus', data, () =>
-        update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
-      ),
-  });
+  const handleDeleteSingleLink = (target: LinkItem) =>
+    confirmDialog({
+      title: 'Hapus link',
+      message: 'Hapus link ini secara permanen?',
+      onConfirm: () =>
+        run('Link dihapus', data, () =>
+          update((d) => ({ ...d, links: d.links.filter((l) => l.id !== target.id) }))
+        ),
+    });
 
+  // Isi menu tekan lama pada sebuah link
   const linkActions = (l: LinkItem): SheetAction[] => [
-  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
-  {
-    icon: l.isPinned ? 'pin' : 'pin-outline',
-    label: l.isPinned ? 'Lepas Pin' : 'Sematkan',
-    tone: 'pin',
-    onPress: () =>
-      update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) })),
-  },
-  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
-  { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => handleDeleteSingleLink(l) },
-];
+    { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
+    {
+      icon: l.isPinned ? 'pin' : 'pin-outline',
+      label: l.isPinned ? 'Lepas Pin' : 'Sematkan',
+      tone: 'pin',
+      onPress: () =>
+        update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) })),
+    },
+    { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
+    { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => handleDeleteSingleLink(l) },
+  ];
 
   // Satu kartu link. Dipakai bagian "disematkan" dan "simpanan" supaya ukurannya selalu sama.
   const renderCard = (l: LinkItem) => {
@@ -152,10 +173,13 @@ const handleDeleteSingleLink = (target: LinkItem) =>
     );
   };
 
+  // Pengaman: kalau koleksinya tidak ditemukan (misalnya baru dihapus), tampilkan layar kosong.
   if (!col) return <SafeAreaView style={styles.container} />;
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* HEADER: tombol kembali (kiri), nama koleksi + keterangan (tengah), titik tiga (kanan).
+         Saat mode pilih, tombol kembali dan titik tiga hilang dan keterangan menjadi "N dipilih". */}
       <View style={styles.header}>
         {!selecting && (
           <IconBtn name="arrow-back" onPress={() => router.back()} />
@@ -173,47 +197,42 @@ const handleDeleteSingleLink = (target: LinkItem) =>
 
       {/* Barisan tombol mode pilih */}
       {selecting && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 12, gap: 6 }}>
-          
-          <TouchableOpacity 
-            onPress={selectAll} 
-            style={styles.pillBtn}
-          >
+        <View style={styles.selectBar}>
+          <TouchableOpacity onPress={selectAll} style={styles.pillBtn}>
             <Text style={styles.pillText}>{selected.length === items.length ? 'Reset' : 'Semua'}</Text>
           </TouchableOpacity>
-          
+
           <TouchableOpacity
             onPress={handleBulkShare}
             disabled={selected.length === 0}
-            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#9EC5FF' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}>
-            <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Bagikan</Text>
-          </TouchableOpacity>
-          
-          <TouchableOpacity 
-            onPress={() => setMoveOpen(true)} 
-            disabled={selected.length === 0}
-            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FFD166' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}
+            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#9EC5FF' } : styles.pillOff]}
           >
-            <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Pindah</Text>
+            <Text style={[styles.pillText, selected.length === 0 && styles.pillTextOff]}>Bagikan</Text>
           </TouchableOpacity>
-          
+
+          <TouchableOpacity
+            onPress={() => setMoveOpen(true)}
+            disabled={selected.length === 0}
+            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FFD166' } : styles.pillOff]}
+          >
+            <Text style={[styles.pillText, selected.length === 0 && styles.pillTextOff]}>Pindah</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity
             onPress={handleBulkDelete}
             disabled={selected.length === 0}
-            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FF9A9A' } : { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }]}>
-            <Text style={[styles.pillText, selected.length === 0 && { color: '#9CA3AF' }]}>Hapus</Text>
-          </TouchableOpacity>
-          
-          <TouchableOpacity 
-            onPress={endSelect} 
-            style={styles.pillBtn}
+            style={[styles.pillBtn, selected.length > 0 ? { backgroundColor: '#FF9A9A' } : styles.pillOff]}
           >
+            <Text style={[styles.pillText, selected.length === 0 && styles.pillTextOff]}>Hapus</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={endSelect} style={styles.pillBtn}>
             <Text style={styles.pillText}>Batal</Text>
           </TouchableOpacity>
-          
         </View>
       )}
 
+      {/* ISI: bagian DISEMATKAN (kalau ada) lalu SIMPANAN. Setiap kartu digambar oleh renderCard. */}
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 140 }}>
         {pinnedItems.length > 0 && (
           <>
@@ -227,15 +246,14 @@ const handleDeleteSingleLink = (target: LinkItem) =>
         <View style={styles.grid}>{normalItems.map(renderCard)}</View>
       </ScrollView>
 
-      {/* Modal Menu Titik Tiga */}
+      {/* Modal menu titik tiga */}
       <Sheet visible={menu} onClose={() => setMenu(false)}>
-        
         {id !== UNSORTED && (
-        <MenuRow icon="add" label="Tambah link" onPress={() => later(() => setAddOpen(true))} />
+          <MenuRow icon="add" label="Tambah link" onPress={() => later(() => setAddOpen(true))} />
         )}
         <MenuRow icon="checkbox-outline" label="Pilih link" onPress={() => later(() => setSelecting(true))} />
         <MenuRow icon="share-social-outline" label="Bagikan koleksi" onPress={() => later(shareAll)} />
-          <MenuRow
+        <MenuRow
           icon="swap-vertical"
           label="Urutkan simpanan"
           right={SORT_LABELS[sort]}
@@ -281,18 +299,18 @@ const handleDeleteSingleLink = (target: LinkItem) =>
       </Sheet>
 
       <ActionSheet
-      visible={!!longPressLink}
-      title={longPressLink?.title ?? ''}
-      actions={longPressLink ? linkActions(longPressLink) : []}
-      onClose={() => setLongPressLink(null)}
+        visible={!!longPressLink}
+        title={longPressLink?.title ?? ''}
+        actions={longPressLink ? linkActions(longPressLink) : []}
+        onClose={() => setLongPressLink(null)}
       />
 
-      {/* Modal Pindahkan (Untuk Bulk Move) */}
+      {/* Modal pindahkan (untuk link yang dipilih) */}
       <CollectionPicker
         visible={moveOpen}
         title="Pindahkan link ke"
-        collections={data.collections} // <-- Kirim semua folder
-        currentId={id} // <-- Kirim ID folder saat ini
+        collections={data.collections}
+        currentId={id}
         onPick={(to) => {
           update((d) => ({
             ...d,
@@ -307,7 +325,8 @@ const handleDeleteSingleLink = (target: LinkItem) =>
           setTimeout(() => setColFormOpen(true), 250);
         }}
       />
-      
+
+      {/* Form buat koleksi baru dari menu Pindahkan. Setelah ditutup, menu Pindahkan dibuka lagi. */}
       <CollectionForm
         visible={colFormOpen}
         onClose={() => {
@@ -321,6 +340,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
   );
 }
 
+// GAYA detail koleksi. Ubah angkanya untuk mengatur ukuran, jarak, dan warna.
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAFAFA' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10 },
@@ -330,6 +350,8 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', color: '#9CA3AF', marginTop: 40 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: '50%', padding: 6 },
+  // Kartu link: thumbBox = area gambar (height: 110 = tinggi gambar), cardTitle = judul (height: 36 = dua baris, dikunci
+  // supaya semua kartu sama besar), badge = label BARU, pinBadge = lencana pin, check = tanda pilih di mode pilih.
   thumbBox: {
     height: 110, backgroundColor: '#E5E7EB', alignItems: 'center',
     justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: '#111',
@@ -353,21 +375,15 @@ const styles = StyleSheet.create({
   barText: { fontWeight: '800', fontSize: 16, color: '#111' },
     pinBadge: {
     position: 'absolute', top: 0, right: 0, backgroundColor: '#FFD166',
-    padding: 6, borderBottomLeftRadius: 12, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#111'
+    padding: 6, borderBottomLeftRadius: 12, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#111',
   },
-    pillBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    borderWidth: 2.5,
-    borderColor: '#111',
+  // Barisan tombol mode pilih: pillBtn = satu tombol, pillOff = tampilan nonaktif (belum ada yang dipilih).
+  selectBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 12, gap: 6 },
+  pillBtn: {
+    flex: 1, paddingVertical: 10, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 2.5, borderColor: '#111',
   },
-  pillText: {
-    fontWeight: '800',
-    fontSize: 13,
-    color: '#111',
-  },
+  pillOff: { backgroundColor: '#F3F4F6', borderColor: '#E5E7EB' }, // tombol nonaktif (belum ada yang dipilih)
+  pillText: { fontWeight: '800', fontSize: 13, color: '#111' },
+  pillTextOff: { color: '#9CA3AF' },
 });

@@ -1,8 +1,16 @@
+/**
+ * app/index.tsx: MENU UTAMA APLIKASI
+ *
+ * Halaman pertama setelah layar kunci. Mau menambah fitur baru? Tambahkan kartu baru di sini
+ * dan buat file halamannya di folder src/app.
+ */
+
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
 
+// Halaman menu utama (rute "/"). Menampilkan pilihan fitur; saat ini Simpan Link dan Stok Bulanan (belum dibuat).
 export default function Home() {
   const router = useRouter();
 
@@ -31,6 +39,7 @@ export default function Home() {
       <Text style={styles.title}>E-Pocket</Text>
       <Text style={styles.subtitle}>Mau buka yang mana?</Text>
 
+      {/* Kartu menu 1: Simpan Link -> membuka halaman /links (beranda simpan link). backgroundColor = warna kartu. */}
       <TouchableOpacity
         style={[styles.card, { backgroundColor: '#DBEAFE' }]}
         onPress={() => router.push('/links')}
@@ -39,6 +48,8 @@ export default function Home() {
         <Text style={styles.cardDesc}>Kumpulkan link penting dalam koleksi</Text>
       </TouchableOpacity>
 
+      {/* Kartu menu 2: Stok Bulanan -> belum ada, menampilkan dialog "Segera hadir".
+         Saat fiturnya dibuat, ganti onPress dengan router.push('/nama-halaman'). */}
       <TouchableOpacity
         style={[styles.card, { backgroundColor: '#DCFCE7' }]}
         onPress={() => alertDialog('Segera hadir', 'Fitur Stok Bulanan kita buat berikutnya')}
@@ -50,6 +61,7 @@ export default function Home() {
   );
 }
 
+// GAYA menu utama (ukuran huruf, jarak, kelengkungan kartu).
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' },
   title: { fontSize: 32, fontWeight: '700', color: '#1F2937' },

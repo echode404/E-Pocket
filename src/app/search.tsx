@@ -10,9 +10,13 @@ import { Collection, host, LinkItem, openLinkTracked, UNSORTED, useData } from '
 import { confirmDialog } from '../components/ConfirmDialog';
 import { shareCollection, shareLink } from '../lib/share';
 
+// Tipe nama ikon Ionicons (sama seperti di lib/theme.ts).
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
+// Isi halaman Cari saat kolom kosong: home = ringkasan, lalu salah satu tab dari kotak PUSTAKAMU
+// (collections = Koleksi, links = Simpanan, pinned = Disematkan, tags = Tag).
 type Mode = 'home' | 'collections' | 'links' | 'pinned' | 'tags';
 
+// Kemiringan chip tag (derajat), dipakai bergantian supaya terlihat seperti ditempel acak.
 const TILTS = [-3, 2, -1.5, 3];
 
 /* ---------- Komponen kecil ---------- */
@@ -34,6 +38,7 @@ function Card({
   );
 }
 
+// Judul bagian: ikon + tulisan huruf besar (mis. SIMPANAN).
 function Section({ icon, title }: { icon: IconName; title: string }) {
   return (
     <View style={st.sectionRow}>
@@ -43,6 +48,7 @@ function Section({ icon, title }: { icon: IconName; title: string }) {
   );
 }
 
+// Tampilan kosong: ikon besar + pesan (mis. "Belum ada simpanan.").
 function Empty({ icon, text }: { icon: IconName; text: string }) {
   return (
     <View style={st.empty}>
@@ -52,6 +58,9 @@ function Empty({ icon, text }: { icon: IconName; text: string }) {
   );
 }
 
+// KARTU LINK di halaman Cari. Dipakai di hasil pencarian, tab Simpanan/Disematkan/Tag, dan daftar BARU DISIMPAN.
+// Ukuran: imageH = tinggi gambar (90). Tinggi judul dikunci 2 baris di gaya `cardTitle`.
+// Label BARU (miring) muncul kalau link belum pernah dilihat; lencana pin muncul kalau disematkan.
 // Kartu link ringkas (tinggi gambar dan judul dikunci, jadi semua kartu sama besar)
 function LinkCardView({ link, col, imageH = 90 }: { link: LinkItem; col?: Collection; imageH?: number }) {
   const letter = (link.title || host(link.url)).trim().charAt(0).toUpperCase();
@@ -88,10 +97,12 @@ function LinkCardView({ link, col, imageH = 90 }: { link: LinkItem; col?: Collec
   );
 }
 
+// Kartu folder di Cari: memakai FolderCard (ui.tsx) yang sama dengan beranda.
 function CollectionCardView({ col, count, hasNew }: { col: Collection; count: number; hasNew: boolean }) {
   return <FolderCard col={col} count={count} hasNew={hasNew} />;
 }
 
+// Baris koleksi (dipakai di tab Koleksi pada kotak PUSTAKAMU): kotak ikon, nama, dan jumlah simpanan.
 function CollectionRow({ col, count }: { col: Collection; count: number }) {
   return (
     <Brut style={st.rowCard}>
@@ -106,6 +117,7 @@ function CollectionRow({ col, count }: { col: Collection; count: number }) {
   );
 }
 
+// Chip tag berbentuk label bertali: tilt = kemiringan, color = warna, count = jumlah link yang memakai tag ini.
 function TagChip({
   name, count, color, tilt, onPress,
 }: { name: string; count: number; color: string; tilt: number; onPress?: () => void }) {
@@ -130,6 +142,7 @@ function TagChip({
   );
 }
 
+// Satu angka di kotak PUSTAKAMU (ikon + angka + nama). active = sedang dipilih (latar disorot). Diketuk = pindah tab.
 function Stat({
   icon, value, label, active, onPress,
 }: { icon: IconName; value: number; label: string; active: boolean; onPress: () => void }) {
@@ -144,17 +157,28 @@ function Stat({
 
 /* ---------- Layar utama ---------- */
 
+// HALAMAN CARI (rute /search).
+// Bagian atas: kotak pencarian. Di bawahnya: kotak PUSTAKAMU (empat angka yang bisa diketuk) dan isi halaman.
+// Isi halaman berganti sesuai kondisi, lihat `let body` di bawah.
 export default function SearchScreen() {
   const router = useRouter();
   const { data, update } = useData();
-  const { run } = useUndo(update);
+  const { run } = useUndo();
 
+  // State:
+  //   query   = kata kunci pencarian
+  //   mode    = tab aktif (lihat type Mode)
+  //   tag     = tag yang sedang dibuka di tab Tag (null = daftar semua tag)
+  //   editCol = koleksi yang sedang diedit
+  //   sheet   = isi menu tekan-lama yang sedang tampil (null = tertutup)
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<Mode>('home');
   const [tag, setTag] = useState<string | null>(null);
   const [editCol, setEditCol] = useState<Collection | null>(null);
   const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
+  // q = kata kunci huruf kecil. colOf = cari koleksi dari id. countIn = jumlah link di koleksi.
+  // hasNewIn = ada link belum dilihat. newest = semua link terbaru dulu. pinned = link yang disematkan.
   const q = query.trim().toLowerCase();
   const colOf = (id: string) => data.collections.find((c) => c.id === id);
   const countIn = (id: string) => data.links.filter((l) => l.collectionId === id).length;
@@ -163,7 +187,7 @@ export default function SearchScreen() {
   const pinned = newest.filter((l) => l.isPinned);
   // Sama seperti beranda: "Belum Diurutkan" hanya tampil kalau ada isinya
   const visibleCols = data.collections.filter(
-  (c) => c.id !== UNSORTED || data.links.some((l) => l.collectionId === UNSORTED)
+    (c) => c.id !== UNSORTED || data.links.some((l) => l.collectionId === UNSORTED)
   );
 
   // Hanya tag yang benar-benar terpasang di link
@@ -173,6 +197,7 @@ export default function SearchScreen() {
     return Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [data.links]);
 
+  // Pindah halaman: openLink = detail link, openCol = detail koleksi, pick = ganti tab (sekaligus mengosongkan pencarian).
   const openLink = (id: string) => router.push({ pathname: '/link/[id]', params: { id } });
   const openCol = (id: string) => router.push({ pathname: '/collection/[id]', params: { id } });
   const pick = (m: Mode) => {
@@ -182,36 +207,41 @@ export default function SearchScreen() {
   };
 
   /* --- aksi --- */
+  // Sematkan / lepas sematan sebuah link.
   const togglePin = (l: LinkItem) =>
     update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) }));
 
+  // Hapus link: ada konfirmasi dan bisa di-urungkan.
   const deleteLink = (l: LinkItem) =>
-  confirmDialog({
-    title: 'Hapus link',
-    message: 'Hapus link ini secara permanen?',
-    onConfirm: () =>
-      run('Link dihapus', data, () =>
-        update((d) => ({ ...d, links: d.links.filter((x) => x.id !== l.id) }))
-      ),
-  });
+    confirmDialog({
+      title: 'Hapus link',
+      message: 'Hapus link ini secara permanen?',
+      onConfirm: () =>
+        run('Link dihapus', data, () =>
+          update((d) => ({ ...d, links: d.links.filter((x) => x.id !== l.id) }))
+        ),
+    });
 
-const shareCol = (c: Collection) =>
-  shareCollection(c, data.links.filter((l) => l.collectionId === c.id));
+  // Bagikan isi sebuah koleksi (format ada di lib/share.ts).
+  const shareCol = (c: Collection) =>
+    shareCollection(c, data.links.filter((l) => l.collectionId === c.id));
 
-const deleteCol = (c: Collection) =>
-  confirmDialog({
-    title: 'Hapus koleksi',
-    message: `Koleksi ini beserta semua isinya (${countIn(c.id)} simpanan) akan dihapus permanen. Lanjutkan?`,
-    onConfirm: () =>
-      run(`Koleksi "${c.name}" dihapus`, data, () =>
-        update((d) => ({
-          ...d,
-          collections: d.collections.filter((x) => x.id !== c.id),
-          links: d.links.filter((x) => x.collectionId !== c.id),
-        }))
-      ),
-  });
+  // Hapus koleksi beserta semua link di dalamnya (konfirmasi + bisa di-urungkan).
+  const deleteCol = (c: Collection) =>
+    confirmDialog({
+      title: 'Hapus koleksi',
+      message: `Koleksi ini beserta semua isinya (${countIn(c.id)} simpanan) akan dihapus permanen. Lanjutkan?`,
+      onConfirm: () =>
+        run(`Koleksi "${c.name}" dihapus`, data, () =>
+          update((d) => ({
+            ...d,
+            collections: d.collections.filter((x) => x.id !== c.id),
+            links: d.links.filter((x) => x.collectionId !== c.id),
+          }))
+        ),
+    });
 
+  // Simpan hasil edit koleksi (nama, warna, ikon).
   const saveEdit = (c: Omit<Collection, 'id'>) => {
     if (!editCol) return;
     const id = editCol.id;
@@ -220,24 +250,25 @@ const deleteCol = (c: Collection) =>
 
   /* --- isi menu tekan lama (menu dari bawah) --- */
   const linkActions = (l: LinkItem): SheetAction[] => [
-  { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
-  { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas Pin' : 'Sematkan', tone: 'pin', onPress: () => togglePin(l) },
-  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
-  { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteLink(l) },
-];
+    { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
+    { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas Pin' : 'Sematkan', tone: 'pin', onPress: () => togglePin(l) },
+    { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
+    { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteLink(l) },
+  ];
 
-const colActions = (c: Collection): SheetAction[] => {
-  const share: SheetAction = { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareCol(c) };
-  return c.id === UNSORTED
-    ? [share]
-    : [
-        { icon: 'pencil', label: 'Edit', tone: 'edit', onPress: () => setEditCol(c) },
-        share,
-        { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteCol(c) },
-      ];
-};
+  const colActions = (c: Collection): SheetAction[] => {
+    const share: SheetAction = { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareCol(c) };
+    return c.id === UNSORTED
+      ? [share]
+      : [
+          { icon: 'pencil', label: 'Edit', tone: 'edit', onPress: () => setEditCol(c) },
+          share,
+          { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteCol(c) },
+        ];
+  };
 
   /* --- daftar kartu --- */
+  // Grid dua kolom berisi kartu link. Ketuk = buka detail, tekan lama = menu aksi.
   const linkGrid = (items: LinkItem[]) => (
     <View style={st.grid}>
       {items.map((l) => (
@@ -253,6 +284,7 @@ const colActions = (c: Collection): SheetAction[] => {
     </View>
   );
 
+  // Grid dua kolom berisi kartu folder. Ketuk = buka koleksi, tekan lama = menu aksi.
   const colGrid = (items: Collection[]) => (
     <View style={st.grid}>
       {items.map((c) => (
@@ -269,6 +301,13 @@ const colActions = (c: Collection): SheetAction[] => {
   );
 
   /* --- isi halaman sesuai kondisi --- */
+  // `body` = isi halaman, dipilih berdasarkan kondisi (urutan prioritas):
+  //   1. ada kata kunci   -> hasil pencarian (koleksi + simpanan yang cocok)
+  //   2. tab Koleksi      -> daftar semua koleksi
+  //   3. tab Simpanan     -> semua link
+  //   4. tab Disematkan   -> link yang disematkan
+  //   5. tab Tag          -> daftar tag, atau isi satu tag kalau sudah dipilih
+  //   6. selain itu       -> ringkasan: daftar BARU DISIMPAN
   let body: ReactNode;
 
   if (q) {
@@ -388,7 +427,9 @@ const colActions = (c: Collection): SheetAction[] => {
   }
 
   return (
+    // Susunan layar: header pencarian di atas, ScrollView berisi PUSTAKAMU + isi halaman, lalu menu tekan-lama dan form edit.
     <SafeAreaView style={st.container}>
+      {/* HEADER: kotak pencarian (kiri, ada tombol Bersihkan) dan tombol Batal (kanan). */}
       <View style={st.headerWrap}>
         <Brut wrap={{ flex: 1 }} style={st.searchBox}>
           <Ionicons name="search" size={26} color="#111" />
@@ -434,9 +475,11 @@ const colActions = (c: Collection): SheetAction[] => {
           </View>
         </Brut>
 
+        {/* Isi halaman (dipilih oleh `let body` di atas). */}
         {body}
       </ScrollView>
 
+      {/* Menu tekan-lama untuk link/folder yang ditekan lama. */}
       <ActionSheet
         visible={!!sheet}
         title={sheet?.title ?? ''}
@@ -444,6 +487,7 @@ const colActions = (c: Collection): SheetAction[] => {
         onClose={() => setSheet(null)}
       />
 
+      {/* Form edit koleksi (dibuka dari menu tekan-lama folder). */}
       <EditCollectionForm
         visible={!!editCol}
         onClose={() => setEditCol(null)}
@@ -454,9 +498,11 @@ const colActions = (c: Collection): SheetAction[] => {
   );
 }
 
+// GAYA halaman Cari. Ubah angkanya untuk mengatur ukuran, jarak, dan warna.
 const st = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FAFAFA' },
 
+  // Header pencarian: searchBox (tinggi 52), cancel = tombol Batal.
   headerWrap: {
     backgroundColor: '#fff', flexDirection: 'row', alignItems: 'flex-start', gap: 10,
     paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2.5, borderBottomColor: '#111',
@@ -468,6 +514,7 @@ const st = StyleSheet.create({
   cancel: { height: 52, paddingHorizontal: 16, justifyContent: 'center' },
   cancelText: { fontSize: 16, fontWeight: '800', color: '#111' },
 
+  // Kotak PUSTAKAMU: stat = satu angka, statActive = sorotan saat dipilih, sep = garis pemisah antar angka.
   statsHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 36 },
   statsTitle: { fontSize: 16, fontWeight: '800', color: '#111' },
   summaryBtn: { backgroundColor: '#fff', borderWidth: 2, borderColor: '#111', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
@@ -494,6 +541,8 @@ const st = StyleSheet.create({
   rowName: { fontSize: 17, fontWeight: '800', color: '#111' },
   rowCount: { fontSize: 14, color: '#4B5563', marginTop: 2 },
 
+  // Kartu link: thumbBox = area gambar, pill = label nama folder di atas gambar, cardTitle = judul (tinggi 32 = dua baris,
+  // dikunci supaya semua kartu sama besar), siteRow = baris nama situs, newTag = label BARU miring, pinBadge = lencana pin.
   thumbBox: { borderBottomWidth: 2.5, borderBottomColor: '#111', alignItems: 'center', justifyContent: 'center' },
   letter: { fontSize: 32, fontWeight: '800', color: '#111' },
   pill: { position: 'absolute', left: 8, bottom: 6, maxWidth: '85%', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
@@ -514,6 +563,7 @@ const st = StyleSheet.create({
     backgroundColor: '#FFD166', borderWidth: 2, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
   },
 
+  // Chip tag: tagWrap = susunan, tagBody = bentuk label, hole = lubang tali, tagCount = bulatan jumlah.
   tagWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingVertical: 12 },
   tagBody: {
     flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 2.5, borderColor: '#111',

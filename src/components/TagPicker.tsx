@@ -1,9 +1,22 @@
+/**
+ * TagPicker.tsx: MENU PILIH / BUAT / HAPUS TAG
+ *
+ * Dipakai di layar detail link (tombol "+ Tambah" di bagian TAG).
+ */
+
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Brut, Sheet } from './ui';
 import { confirmDialog } from './ConfirmDialog';
 
+// Props:
+//   visible   : menu tampil atau tidak
+//   tags      : semua tag yang ada
+//   selected  : tag yang sudah terpasang di link ini
+//   onToggle  : pasang/lepas sebuah tag dari link
+//   onCreate  : buat tag baru (sekaligus dipasang ke link)
+//   onDelete  : hapus tag dari semua link
 type Props = {
   visible: boolean;
   onClose: () => void;
@@ -14,11 +27,16 @@ type Props = {
   onDelete: (tag: string) => void;
 };
 
+// Menu "Tambah tag" di detail link. Punya dua tampilan: daftar tag, dan form buat tag baru.
 export default function TagPicker({ visible, onClose, tags, selected, onToggle, onCreate, onDelete }: Props) {
+  // mode: 'list' = daftar tag, 'create' = form buat tag baru.
+  // editing: true = mode Edit (tiap tag menampilkan ikon tong sampah).
+  // name: isi kolom nama tag.
   const [mode, setMode] = useState<'list' | 'create'>('list');
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
 
+  // Setiap menu dibuka, tampilannya dikembalikan ke keadaan awal (daftar, bukan mode Edit, kolom kosong).
   useEffect(() => {
     if (visible) {
       setMode('list');
@@ -27,24 +45,28 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
     }
   }, [visible]);
 
+  // Nama tag dirapikan: spasi di ujung dibuang dan tanda # di depan dihapus. Kosong = tidak bisa dibuat.
   const clean = name.trim().replace(/^#/, '');
   const canCreate = clean.length > 0;
 
+  // Membuat tag (tombol "Buat tag" atau tombol Enter di keyboard), lalu menutup menu.
   const submit = () => {
     if (!canCreate) return;
     onCreate(clean);
     onClose();
   };
 
+  // Minta konfirmasi sebelum menghapus tag, karena tag ikut dilepas dari SEMUA link yang memakainya.
   const confirmDelete = (t: string) =>
-  confirmDialog({
-    title: 'Hapus tag',
-    message: `Tag "${t}" juga akan dilepas dari semua link yang memakainya. Lanjutkan?`,
-    onConfirm: () => onDelete(t),
-  });
+    confirmDialog({
+      title: 'Hapus tag',
+      message: `Tag "${t}" juga akan dilepas dari semua link yang memakainya. Lanjutkan?`,
+      onConfirm: () => onDelete(t),
+    });
 
   return (
     <Sheet visible={visible} onClose={onClose}>
+      {/* TAMPILAN 1: daftar tag. */}
       {mode === 'list' ? (
         <>
           <View style={st.head}>
@@ -59,6 +81,7 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
             </View>
           </View>
 
+          {/* Baris "Buat tag baru" (disembunyikan saat mode Edit). */}
           {!editing && (
             <TouchableOpacity style={st.row} onPress={() => setMode('create')}>
               <Ionicons name="add" size={26} color="#111" />
@@ -66,6 +89,8 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
             </TouchableOpacity>
           )}
 
+          {/* Daftar tag. Tinggi maksimal 320; kalau lebih banyak, bisa digeser.
+             Mode biasa: ketuk = pasang/lepas (tanda centang). Mode Edit: tampil tong sampah. */}
           <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
             {tags.length === 0 && <Text style={st.empty}>Belum ada tag.</Text>}
             {tags.map((t) => (
@@ -92,6 +117,7 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
             </TouchableOpacity>
           </View>
 
+          {/* TAMPILAN 2: form buat tag baru. */}
           <Text style={st.label}>NAMA TAG</Text>
           <TextInput
             style={st.input}
@@ -117,6 +143,7 @@ export default function TagPicker({ visible, onClose, tags, selected, onToggle, 
   );
 }
 
+// GAYA menu tag.
 const st = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   headRight: { flexDirection: 'row', alignItems: 'center', gap: 18 },
