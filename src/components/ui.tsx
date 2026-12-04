@@ -4,6 +4,7 @@ import {
   Animated, Dimensions, Keyboard, Modal, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput,
   TouchableOpacity, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
+import { useLocked } from '../lib/lock';
 import { clearUndo, Collection, Data, restoreData, showUndo, subscribeUndo, UndoItem, Updater } from '../lib/store';
 import { COLLECTION_COLORS, COLLECTION_ICONS, DEFAULT_ICON, IconName, normalizeIcon } from '../lib/theme';
 
@@ -115,6 +116,7 @@ function useKeyboardHeight() {
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
   const [mounted, setMounted] = useState(visible);
   const anim = useRef(new Animated.Value(0)).current;
+  const locked = useLocked();
 
   useEffect(() => {
     if (visible) {
@@ -127,7 +129,8 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
     }
   }, [visible]);
 
-  if (!mounted) return null;
+  // Saat terkunci, menu disembunyikan (isinya tetap ada dan muncul lagi setelah dibuka kuncinya)
+  if (!mounted || locked) return null;
 
   const H = Dimensions.get('window').height;
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [H, 0] });

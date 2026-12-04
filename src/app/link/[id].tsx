@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alertDialog, confirmDialog } from '../../components/ConfirmDialog';
 import TagPicker from '../../components/TagPicker';
 import { Brut, CollectionForm, CollectionIcon, CollectionPicker, IconBtn, useUndo } from '../../components/ui';
 import { fetchMetadata } from '../../lib/links';
+import { shareLink } from '../../lib/share';
 import { addCollectionTo, addTagTo, Collection, host, LinkItem, listTags, openLinkTracked, removeTagEverywhere, useData } from '../../lib/store';
 
 export default function LinkDetail() {
@@ -131,7 +132,7 @@ export default function LinkDetail() {
   const hasChanges = formNote !== (link.note || '');
 
   const actions = [
-    { icon: 'share-social-outline', label: 'Bagikan', onPress: () => Share.share({ message: `${link.title}\n${link.url}` }) },
+    { icon: 'share-social-outline', label: 'Bagikan', onPress: () => shareLink(link) },
     { icon: 'folder-outline', label: 'Pindahkan', onPress: () => setMoveOpen(true) },
     { icon: 'refresh', label: 'Muat Ulang', onPress: reload },
     { icon: 'trash-outline', label: 'Hapus', onPress: remove, danger: true },
@@ -198,8 +199,12 @@ export default function LinkDetail() {
 
           <View style={styles.metaRow}>
             <View style={styles.chip}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {col && <CollectionIcon icon={col.icon} size={18} />}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {col && (
+                  <View style={[styles.chipIcon, { backgroundColor: col.color }]}>
+                    <CollectionIcon icon={col.icon} size={16} />
+                  </View>
+                )}
                 <Text style={{ fontWeight: '700', color: '#111' }}>{col?.name}</Text>
               </View>
             </View>
@@ -347,7 +352,11 @@ const styles = StyleSheet.create({
   host: { fontSize: 15, fontWeight: '700', color: '#111' },
   title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#111' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
-  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
+  chip: { borderWidth: 2, borderColor: '#111', borderRadius: 20, paddingLeft: 6, paddingRight: 14, paddingVertical: 4 },
+  chipIcon: {
+    width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: '#111',
+    alignItems: 'center', justifyContent: 'center',
+  },
   date: { color: '#6B7280', fontSize: 14 },
   openTitle: { fontSize: 20, fontWeight: '800', color: '#111' },
   openSub: { fontSize: 14, color: '#4B3F00', marginTop: 2 },

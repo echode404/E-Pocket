@@ -6,6 +6,7 @@ import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'reac
 import LockScreen from '../components/LockScreen';
 import { UndoHost } from '../components/ui';
 import { ConfirmHost } from '../components/ConfirmDialog';
+import { setLockedState } from '../lib/lock';
 
 const LOCK_AFTER_MS = 60 * 1000; // 1 menit
 
@@ -35,6 +36,11 @@ export default function RootLayout() {
     });
     return () => sub.remove();
   }, []);
+
+  // Beri tahu seluruh aplikasi (menu dan dialog) kalau sedang terkunci
+  useEffect(() => {
+    setLockedState(!unlocked);
+  }, [unlocked]);
 
   // Saat terkunci, tombol Back keluar dari aplikasi (tidak membuka halaman di baliknya)
   useEffect(() => {

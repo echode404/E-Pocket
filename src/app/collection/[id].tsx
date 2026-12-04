@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../../components/ActionSheet';
 import { Brut, CollectionForm, CollectionPicker, IconBtn, MenuRow, PasteButton, Sheet, useUndo } from '../../components/ui';
 import { addCollectionTo, addLinkTo, Collection, host, LinkItem, openLinkTracked, SORT_LABELS, sortLinks, SortMode, UNSORTED, useData, usePersistedState } from '../../lib/store';
 import { confirmDialog } from '../../components/ConfirmDialog';
+import { shareCollection, shareLink, shareLinks } from '../../lib/share';
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,16 +73,11 @@ export default function CollectionScreen() {
     if (text) setUrl(text.trim());
   };
 
-  const shareAll = () =>
-    Share.share({
-      message: `${col?.name}\n\n` + items.map((l) => `${l.title}\n${l.url}`).join('\n\n'),
-    });
-
-  const handleBulkShare = () => {
-    if (selected.length === 0) return;
-    const linksToShare = items.filter(l => selected.includes(l.id)).map(l => l.url).join('\n');
-    Share.share({ message: linksToShare });
+  const shareAll = () => {
+    if (col) shareCollection(col, items);
   };
+
+  const handleBulkShare = () => shareLinks(items.filter((l) => selected.includes(l.id)));
 
   const handleBulkDelete = () => {
   if (selected.length === 0) return;
@@ -117,7 +113,7 @@ const handleDeleteSingleLink = (target: LinkItem) =>
     onPress: () =>
       update((d) => ({ ...d, links: d.links.map((x) => (x.id === l.id ? { ...x, isPinned: !x.isPinned } : x)) })),
   },
-  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => { if (l.url) Share.share({ message: l.url }); } },
+  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
   { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => handleDeleteSingleLink(l) },
 ];
 

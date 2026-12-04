@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { closeDialog, DialogOptions, subscribeDialog } from '../lib/dialog';
+import { useLocked } from '../lib/lock';
 import { Brut } from './ui';
 
 export { alertDialog, confirmDialog } from '../lib/dialog';
@@ -11,6 +12,12 @@ export function ConfirmHost() {
   const last = useRef<DialogOptions | null>(null);
 
   useEffect(() => subscribeDialog(setOpts), []);
+
+  // Dialog yang sedang terbuka ditutup saat aplikasi terkunci, supaya tidak tampil di atas layar kunci
+  const locked = useLocked();
+  useEffect(() => {
+    if (locked) closeDialog();
+  }, [locked]);
 
   if (opts) last.current = opts;
   const shown = last.current;

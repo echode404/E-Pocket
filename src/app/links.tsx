@@ -1,4 +1,4 @@
-import { Image, Keyboard, useWindowDimensions, ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Keyboard, useWindowDimensions, ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
@@ -6,14 +6,15 @@ import { useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brut, CollectionForm, EditCollectionForm, FolderCard, IconBtn, PasteButton, Sheet, useUndo } from '../components/ui';
 import { addCollectionTo, addLinkTo, Collection, collectionCreatedAt, host, LinkItem, openLinkTracked, UNSORTED, useData, usePersistedState } from '../lib/store';
-import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
+import { confirmDialog } from '../components/ConfirmDialog';
+import { shareCollection } from '../lib/share';
 
 type CollectionSort = 'newest' | 'oldest' | 'az' | 'lastSaved';
 type LinkSort = 'frequent' | 'recent';
 
 const LINK_SORT_LABEL: Record<LinkSort, string> = {
-  frequent: 'Link Sering Dibuka',
-  recent: 'Link Baru Dibuka',
+  frequent: 'Sering Dibuka',
+  recent: 'Baru Dibuka',
 };
 
 const MAX_FREQUENT = 10; // maksimal link yang ditampilkan
@@ -283,15 +284,7 @@ export default function LinksHome() {
           <TouchableOpacity 
             onPress={() => {
               if (!actionCol) return;
-              const linksInCol = data.links.filter(l => l.collectionId === actionCol.id);
-              if (linksInCol.length === 0) {
-                alertDialog('Kosong', 'Folder ini belum ada link untuk dibagikan.');
-                setActionCol(null);
-                return;
-              }
-              const textToShare = `Koleksi: ${actionCol.name}\n\n` + 
-                linksInCol.map((l, i) => `${i + 1}. ${l.title}\n${l.url}`).join('\n\n');
-              Share.share({ message: textToShare });
+              shareCollection(actionCol, data.links.filter((l) => l.collectionId === actionCol.id));
               setActionCol(null);
             }} 
             style={{ alignItems: 'center' }}

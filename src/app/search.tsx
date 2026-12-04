@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useMemo, useState } from 'react';
-import { Image, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionSheet, { SheetAction } from '../components/ActionSheet';
 import { Brut, CollectionIcon, EditCollectionForm, FolderCard, useUndo } from '../components/ui';
 import { TAG_COLORS } from '../lib/theme';
 import { Collection, host, LinkItem, openLinkTracked, UNSORTED, useData } from '../lib/store';
-import { alertDialog, confirmDialog } from '../components/ConfirmDialog';
+import { confirmDialog } from '../components/ConfirmDialog';
+import { shareCollection, shareLink } from '../lib/share';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Mode = 'home' | 'collections' | 'links' | 'pinned' | 'tags';
@@ -51,14 +52,15 @@ function Empty({ icon, text }: { icon: IconName; text: string }) {
   );
 }
 
-function LinkCardView({ link, col, imageH = 130 }: { link: LinkItem; col?: Collection; imageH?: number }) {
+// Kartu link ringkas (tinggi gambar dan judul dikunci, jadi semua kartu sama besar)
+function LinkCardView({ link, col, imageH = 90 }: { link: LinkItem; col?: Collection; imageH?: number }) {
   const letter = (link.title || host(link.url)).trim().charAt(0).toUpperCase();
   return (
-    <View style={{ paddingTop: 8 }}>
+    <View style={{ paddingTop: 12 }}>
       <Brut>
         <View style={[st.thumbBox, { height: imageH, backgroundColor: link.image ? '#fff' : '#FFD166' }]}>
           {link.image ? (
-            <Image source={{ uri: link.image }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+            <Image source={{ uri: link.image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
           ) : (
             <Text style={st.letter}>{letter}</Text>
           )}
@@ -68,7 +70,7 @@ function LinkCardView({ link, col, imageH = 130 }: { link: LinkItem; col?: Colle
             </View>
           )}
         </View>
-        <View style={{ padding: 12 }}>
+        <View style={st.info}>
           <Text style={st.cardTitle} numberOfLines={2}>{link.title}</Text>
           <View style={st.siteRow}>
             <View style={st.dot} />
@@ -76,9 +78,10 @@ function LinkCardView({ link, col, imageH = 130 }: { link: LinkItem; col?: Colle
           </View>
         </View>
       </Brut>
+      {!link.seen && <Text style={st.newTag}>BARU</Text>}
       {link.isPinned && (
         <View style={st.pinBadge}>
-          <Ionicons name="pin" size={16} color="#111" />
+          <Ionicons name="pin" size={14} color="#111" />
         </View>
       )}
     </View>
@@ -192,16 +195,8 @@ export default function SearchScreen() {
       ),
   });
 
-const shareCol = (c: Collection) => {
-  const items = data.links.filter((l) => l.collectionId === c.id);
-  if (items.length === 0) {
-    alertDialog('Kosong', 'Folder ini belum ada link untuk dibagikan.');
-    return;
-  }
-  Share.share({
-    message: `Koleksi: ${c.name}\n\n` + items.map((l, i) => `${i + 1}. ${l.title}\n${l.url}`).join('\n\n'),
-  });
-};
+const shareCol = (c: Collection) =>
+  shareCollection(c, data.links.filter((l) => l.collectionId === c.id));
 
 const deleteCol = (c: Collection) =>
   confirmDialog({
@@ -227,7 +222,7 @@ const deleteCol = (c: Collection) =>
   const linkActions = (l: LinkItem): SheetAction[] => [
   { icon: 'open-outline', label: 'Buka', tone: 'open', onPress: () => openLinkTracked(update, l) },
   { icon: l.isPinned ? 'pin' : 'pin-outline', label: l.isPinned ? 'Lepas Pin' : 'Sematkan', tone: 'pin', onPress: () => togglePin(l) },
-  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => Share.share({ message: `${l.title}\n${l.url}` }) },
+  { icon: 'share-social-outline', label: 'Bagikan', tone: 'share', onPress: () => shareLink(l) },
   { icon: 'trash-outline', label: 'Hapus', tone: 'danger', onPress: () => deleteLink(l) },
 ];
 
@@ -377,11 +372,11 @@ const colActions = (c: Collection): SheetAction[] => {
               {newest.slice(0, 10).map((l) => (
                 <Card
                   key={l.id}
-                  style={{ width: 175 }}
+                  style={{ width: 165 }}
                   onPress={() => openLink(l.id)}
                   onLongPress={() => setSheet({ title: l.title, actions: linkActions(l) })}
                 >
-                  <LinkCardView link={l} col={colOf(l.collectionId)} imageH={110} />
+                  <LinkCardView link={l} col={colOf(l.collectionId)} />
                 </Card>
               ))}
             </ScrollView>
@@ -500,17 +495,23 @@ const st = StyleSheet.create({
   rowCount: { fontSize: 14, color: '#4B5563', marginTop: 2 },
 
   thumbBox: { borderBottomWidth: 2.5, borderBottomColor: '#111', alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 44, fontWeight: '800', color: '#111' },
-  pill: { position: 'absolute', left: 10, bottom: 10, maxWidth: '85%', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  pillText: { fontSize: 13, fontWeight: '800', color: '#111' },
+  letter: { fontSize: 32, fontWeight: '800', color: '#111' },
+  pill: { position: 'absolute', left: 8, bottom: 6, maxWidth: '85%', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  pillText: { fontSize: 12, fontWeight: '800', color: '#111' },
+  info: { padding: 8 },
   // Tinggi judul dikunci dua baris supaya semua kartu sama besar, walau judulnya hanya satu baris
-  cardTitle: { fontSize: 15, lineHeight: 20, height: 40, fontWeight: '700', color: '#111' },
-  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, height: 20 },
-  dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#D1D5DB' },
-  site: { flex: 1, fontSize: 13, color: '#4B5563' },
+  cardTitle: { fontSize: 13, lineHeight: 16, height: 32, fontWeight: '700', color: '#111' },
+  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, height: 16 },
+  dot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#D1D5DB' },
+  site: { flex: 1, fontSize: 12, color: '#4B5563' },
+  newTag: {
+    position: 'absolute', top: 2, left: -4, fontSize: 12, fontWeight: '800', color: '#111',
+    backgroundColor: '#FFD166', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden',
+    transform: [{ rotate: '-12deg' }],
+  },
   pinBadge: {
-    position: 'absolute', top: 0, right: 2, width: 34, height: 34, borderRadius: 8,
-    backgroundColor: '#FFD166', borderWidth: 2.5, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: 2, right: 4, width: 26, height: 26, borderRadius: 6,
+    backgroundColor: '#FFD166', borderWidth: 2, borderColor: '#111', alignItems: 'center', justifyContent: 'center',
   },
 
   tagWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingVertical: 12 },

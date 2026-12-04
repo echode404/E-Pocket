@@ -13,13 +13,21 @@ const URL_RE = new RegExp(`^https?:\\/\\/${HOST}(?::\\d{2,5})?(?:[/?#]\\S*)?$`, 
 // Wajib diawali http:// atau https:// (tidak dilengkapi otomatis), seperti aplikasi contoh
 export const isValidUrl = (raw: string) => URL_RE.test(raw.trim());
 
-function decode(s: string) {
-  return s
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+const NAMED_ENTITIES: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
+
+// Mengubah entitas HTML jadi huruf aslinya, termasuk bentuk angka seperti &#064; (@) dan &#x27; (')
+export function decodeEntities(s: string) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      try {
+        return String.fromCodePoint(code);
+      } catch {
+        return m;
+      }
+    }
+    return NAMED_ENTITIES[e.toLowerCase()] ?? m;
+  });
 }
 
 function pickMeta(html: string, prop: string) {
@@ -41,8 +49,8 @@ export async function fetchMetadata(url: string) {
     const image = pickMeta(html, 'og:image');
     return {
       ok: res.ok,
-      title: decode(rawTitle.trim()) || host,
-      image: image && image.startsWith('http') ? decode(image) : undefined,
+      title: decodeEntities(rawTitle.trim()) || host,
+      image: image && image.startsWith('http') ? decodeEntities(image) : undefined,
     };
   } catch {
     return { ok: false, title: host, image: undefined as string | undefined };

@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 import { alertDialog } from './dialog';
-import { fetchMetadata, isValidUrl, normalizeUrl } from './links';
+import { decodeEntities, fetchMetadata, isValidUrl, normalizeUrl } from './links';
 import { normalizeColor, normalizeIcon } from './theme';
 
 export type Collection = {
@@ -65,6 +65,7 @@ function sanitize(raw: Partial<Data>): Data {
   if (!collections.some((c) => c.id === UNSORTED)) collections.unshift(DEFAULT_COL);
   const links = (Array.isArray(raw.links) ? raw.links : []).map((l) => ({
     ...l,
+    title: decodeEntities(l.title ?? ''),
     tags: Array.isArray(l.tags) ? l.tags : [],
     note: l.note ?? '',
   }));
